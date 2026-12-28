@@ -3,7 +3,7 @@
 import { boxGap, CAR, hermite, imagine, onRoad, POINTS, ROAD, roadView, side, slideTo, slopeOf, SPACING, throughKnots, yAt } from './road';
 import type { RoadObject, RoadView, Side } from './road';
 import { clamp, lerp } from './math';
-import { option } from './seeing';
+import { option } from './option';
 import type { Candidate, DecidingModel, Memory, Options, Plan, Point, Rng, Stage } from './types';
 
 interface Input { ego: RoadView['ego']; obs: RoadObject[]; random: Rng; dt: number }
@@ -57,8 +57,8 @@ const rules: Planner = ({ ego, obs }, opt, mem) => {
   const safe = settled || imagine(path, ego.speed, ego.speed, obs, 2.6).hitTime > 9, block = a.gap < b.gap || safe ? a : b;
   const speed = Math.min(ROAD.cruise, Math.max(0, block.speed) + Math.sqrt(2 * 2.2 * Math.max(0, block.gap - 14)));
   let crawl = !settled && safe ? Math.max(speed, 3) : speed;
-  // Someone on foot heading for our path: stop short of them, whatever lane we want.
-  const walker = obs.find(o => o.wid < 1.2 && Math.abs(o.vy) > 0.3 && o.x > ego.x && o.x - ego.x < 32 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 1);
+  // Someone on foot in our way or walking into it: stop short of them, whatever lane we want.
+  const walker = obs.find(o => o.wid < 1.2 && o.x > ego.x && o.x - ego.x < 32 && (Math.abs(o.y - ego.y) < 2.4 || (Math.abs(o.vy) > 0.3 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 0)));
   if (walker) crawl = Math.min(crawl, Math.sqrt(2 * 3 * Math.max(0, walker.x - ego.x - CAR.length / 2 - 4)));
   const candidates = checks.map(c => ({ path: slideTo(ego, c.y, L), speed: c.y === mem.target ? crawl : ROAD.cruise, weight: c.y === mem.target ? 1 : 0 }));
   const name = LANE[String(mem.target)], changing = Math.abs(ego.y - mem.target) >= 0.7;
@@ -78,7 +78,7 @@ const sample: Planner = ({ ego, obs }, opt, mem) => {
   const list: (Candidate & { y: number; cost: number; crash: boolean })[] = [];
   for (const L of [Math.max(9, ego.speed * 1.5), Math.max(14, ego.speed * 2.9)]) for (let y = -3.9; y < 4; y += 0.65) for (const speed of [ROAD.cruise, 5, 2.5, 0]) {
     const path = slideTo(ego, y, L), r = imagine(path, ego.speed, speed, obs), crash = r.hitTime < 9;
-    const cost = opt.safety * 2.2 * r.closeness + (opt.progress * 2.5 * (35 - r.travelled)) / 35 + opt.comfort * (r.bend * 0.12 + ((y - ego.y) ** 2 / L) * 0.1)
+    const cost = opt.safety * 2.2 * r.closeness + (opt.progress * 2.5 * Math.max(0, 35 - r.travelled)) / 35 + opt.comfort * (r.bend * 0.12 + ((y - ego.y) ** 2 / L) * 0.1)
       + (opt.lane * Math.abs(y)) / 9 + (crash ? 60 + 40 / (1 + r.hitTime) : 0) + 20 * r.offRoad + (mem.y === undefined ? 0 : 0.12 * Math.abs(y - mem.y));
     list.push({ path, speed, y, cost, crash, weight: 0 });
   }

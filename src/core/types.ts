@@ -1,6 +1,8 @@
 /* The three handoffs. Everything swappable reads and writes only these.
    Positions are metres from the car: x forward, y to the left. */
 
+import type { Box } from './pixels';
+
 export type Point = [number, number];
 export type Kind = 'car' | 'truck' | 'van' | 'person' | 'barrier' | 'unknown';
 
@@ -34,7 +36,11 @@ export interface SeenObject {
   vx: number; vy: number; confidence: number;
   /** Kept in memory by the tracker, not seen in this frame. */
   remembered?: boolean;
+  /** How far off the position may be, in metres: [along, across]. Left out when it is precise. */
+  spread?: [number, number];
 }
+/** What a camera model marked in the picture itself, for showing. */
+export interface Marks { boxes?: Box[]; free?: Uint8Array; paint?: Uint8Array }
 export interface Lane { points: Point[]; confidence: number; edge?: boolean }
 /** Top-down grid. Cell (i, j) covers x0 + i*cell, y0 + j*cell. 1 means free to drive on. */
 export interface Grid { x0: number; y0: number; cell: number; nx: number; ny: number; data: Uint8Array }
@@ -63,13 +69,16 @@ export interface OptionSpec { key: string; label: string; min: number; max: numb
 export interface Rng { (): number; range(lo: number, hi: number): number; normal(): number }
 export type Memory = Record<string, any>;
 
+export type Seen = Partial<Scene> & { marks?: Marks };
 interface ModelInfo { id: string; name: string; tag: string; about: string; options: OptionSpec[] }
 export interface SeeingModel extends ModelInfo {
   provides: Provides[];
   sensors: ('camera' | 'lidar' | 'truth')[];
   /** True when objects already carry a measured velocity, so the tracker is skipped. */
   exact?: boolean;
-  see(frame: Frame, options: Options, memory: Memory, random: Rng): Partial<Scene> | Promise<Partial<Scene>>;
+  /** The network this model needs downloaded first. */
+  network?: string;
+  see(frame: Frame, options: Options, memory: Memory, random: Rng): Seen | Promise<Seen>;
 }
 export interface DecidingModel extends ModelInfo {
   needs: Provides[];
@@ -92,7 +101,7 @@ export interface Actor { id: number; kind: Kind; x: number; y: number; vx: numbe
 /** One physics step, in street coordinates. Moving actors only; parked ones never change. */
 export interface Tick { t: number; car: Car; actors: Point[]; braking: boolean }
 /** One round of seeing and deciding. Scene and plan are in the car's frame at `pose`. */
-export interface Thought { t: number; actsAt: number; pose: Car; scene: Scene; plan: Plan; setup: number }
+export interface Thought { t: number; actsAt: number; pose: Car; scene: Scene; plan: Plan; setup: number; /** The camera picture with what the models marked in it. */ picture?: Blob }
 export interface Stats {
   closest: number; closestTo: string; hitSpeed: number | null;
   swerve: number; brake: number;
