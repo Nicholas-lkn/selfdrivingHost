@@ -94,7 +94,11 @@ export interface Setup {
   /** Simulated milliseconds each half takes before its answer counts. */
   seeDelay: number;
   decideDelay: number;
+  /** The Python behind any own models in use, so a saved run keeps the code it drove with. */
+  own?: Record<string, OwnModel>;
 }
+/** A model someone wrote in Python. */
+export interface OwnModel { id: string; name: string; kind: 'seeing' | 'deciding'; code: string; options: OptionSpec[] }
 export interface RunConfig { scenario: string; seed: number; setup: Setup }
 
 export interface Actor { id: number; kind: Kind; x: number; y: number; vx: number; vy: number; length: number; width: number; height: number; color: string; parked: boolean }

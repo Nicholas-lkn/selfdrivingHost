@@ -9,8 +9,9 @@ One pull request per feature, in this order.
 | Workspace: swapping, stats, "Explain this decision", templates, saved runs | #3 |
 | Real seeing: a realistic car camera, detection and free-road networks, pixels to metres | #4 |
 | More situations that test detection and identification, and a recognition score | #5 |
-| Your own seeing and deciding models in Python | next |
-| Fairer comparison: the same setups over several seeds | |
+| Remove the build plugin with vulnerable packages | #6 |
+| Your own seeing and deciding models in Python | #7 |
+| Fairer comparison: the same setups over several seeds | next |
 | End-to-end: one model that sees and decides | |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.

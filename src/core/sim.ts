@@ -5,23 +5,25 @@ import { drive } from './drive';
 import { lidar, SCENARIOS, World } from './world';
 import { merge, SEEING, Tracker } from './seeing';
 import { DECIDING } from './deciding';
+import { ownDeciding, ownSeeing } from './own';
 import type { CameraImage, Car, DecidingModel, Frame, Marks, Memory, Options, Plan, Point, Run, RunConfig, Scene, Seen, SeeingModel, Setup, Thought } from './types';
 
 export const RUN_VERSION = 1;
 export const TICK = 0.05, THINK_EVERY = 2;
 const TIME_LIMIT = 40, STUCK_AFTER = 9;
 
-export const seeingModel = (id: string) => SEEING.find(m => m.id === id);
-export const decidingModel = (id: string) => DECIDING.find(m => m.id === id);
+/** Built-in models by name, and own ones from the code the setup carries. */
+export const seeingModel = (id: string, setup: Setup): SeeingModel | undefined => { const own = setup.own?.[id]; return SEEING.find(m => m.id === id) ?? (own?.kind === 'seeing' ? ownSeeing(own) : undefined); };
+export const decidingModel = (id: string, setup: Setup): DecidingModel | undefined => { const own = setup.own?.[id]; return DECIDING.find(m => m.id === id) ?? (own?.kind === 'deciding' ? ownDeciding(own) : undefined); };
 export const defaults = (m: { options: { key: string; value: number }[] }): Options => Object.fromEntries(m.options.map(o => [o.key, o.value]));
 export const optionsFor = (m: SeeingModel | DecidingModel, setup: Setup): Options => ({ ...defaults(m), ...setup.options[m.id] });
 export const isMixed = (run: Run) => run.setups.length > 1;
 /** The networks a setup has to download. */
-export const networksFor = (setup: Setup) => setup.seeing.flatMap(id => seeingModel(id)?.network ?? []);
+export const networksFor = (setup: Setup) => setup.seeing.flatMap(id => seeingModel(id, setup)?.network ?? []);
 /** What the chosen decider needs that no chosen seeing model provides. */
 export function missing(setup: Setup) {
-  const has = new Set(setup.seeing.flatMap(id => seeingModel(id)?.provides ?? []));
-  return (decidingModel(setup.deciding)?.needs ?? []).filter(n => !has.has(n));
+  const has = new Set(setup.seeing.flatMap(id => seeingModel(id, setup)?.provides ?? []));
+  return (decidingModel(setup.deciding, setup)?.needs ?? []).filter(n => !has.has(n));
 }
 
 export interface SimHooks {
@@ -66,8 +68,8 @@ export class Sim {
 
   private async think() {
     const { world: w, setup, run } = this, index = run.thoughts.length, car = { ...w.car };
-    const models = setup.seeing.map(id => { const m = seeingModel(id); if (!m) throw new Error(`There is no seeing model called "${id}".`); return m; });
-    const decider = decidingModel(setup.deciding);
+    const models = setup.seeing.map(id => { const m = seeingModel(id, setup); if (!m) throw new Error(`There is no seeing model called "${id}".`); return m; });
+    const decider = decidingModel(setup.deciding, setup);
     if (!decider) throw new Error(`There is no deciding model called "${setup.deciding}".`);
     const { scene, picture } = await this.look(models, car, index);
     const memory = (this.memories['decide:' + decider.id] ??= {});
@@ -86,7 +88,7 @@ export class Sim {
     const parts: Seen[] = [];
     let exact = false;
     for (const [k, m] of models.entries()) {
-      const opt = optionsFor(m, setup), random = makeRng(mixSeed(seed, 2, index, k)), frame = { ...base };
+      const opt = { beams: 360, ...optionsFor(m, setup) }, random = makeRng(mixSeed(seed, 2, index, k)), frame = { ...base };
       if (m.sensors.includes('lidar')) frame.lidar = { beams: opt.beams, points: lidar(w, opt.beams, random, random.normal) };
       if (m.sensors.includes('truth')) frame.truth = w.truth();
       parts.push(await m.see(frame, opt, (this.memories['see:' + m.id] ??= {}), random));

@@ -8,7 +8,7 @@ import { Card, Slider } from './parts';
 
 /** One recorded decision, step by step, with its settings to play with. */
 export function Explain({ run, index, onFocus, onClose }: { run: Run; index: number; onFocus(f: Focus | null): void; onClose(): void }) {
-  const thought = run.thoughts[index], setup = run.setups[thought.setup].setup, decider = decidingModel(setup.deciding)!;
+  const thought = run.thoughts[index], setup = run.setups[thought.setup].setup, decider = decidingModel(setup.deciding, setup)!;
   const [change, setChange] = useState<Options>({}), [plan, setPlan] = useState<Plan | null>(null), [step, setStep] = useState(0), [error, setError] = useState('');
   const asked = useRef(0);
   useEffect(() => {

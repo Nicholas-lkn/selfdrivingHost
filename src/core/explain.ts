@@ -10,7 +10,7 @@ export class Explainer {
 
   private setupAt(i: number) { return this.run.setups[this.run.thoughts[i].setup].setup; }
   private async decide(i: number, memory: Memory, change?: Options) {
-    const t = this.run.thoughts[i], setup = this.setupAt(i), decider = decidingModel(setup.deciding);
+    const t = this.run.thoughts[i], setup = this.setupAt(i), decider = decidingModel(setup.deciding, setup);
     if (!decider) throw new Error(`There is no deciding model called "${setup.deciding}".`);
     return decideOnce(decider, t.scene, t.pose, t.t, { ...optionsFor(decider, setup), ...change }, memory, this.run.config.seed, i);
   }

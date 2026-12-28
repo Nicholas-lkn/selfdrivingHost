@@ -1,5 +1,7 @@
 /* Runs simulations on request. Used inside the worker, or on the page if workers are blocked. */
 import { Explainer } from '../core/explain';
+import { usePython } from '../core/own';
+import type { Result } from '../core/own';
 import { Sim } from '../core/sim';
 import type { SimHooks } from '../core/sim';
 import { CarCamera } from '../view/camera';
@@ -16,6 +18,9 @@ export function createHost(send: (m: FromEngine) => void) {
   let explaining: { key: string; explainer: Explainer } | null = null;
   // Explain calls share one memory of the run, so they must not overlap.
   let queue: Promise<unknown> = Promise.resolve();
+  const asked = new Map<number, { resolve(r: Result): void; reject(e: Error): void }>();
+  let asks = 0;
+  usePython(job => new Promise((resolve, reject) => { asked.set(++asks, { resolve, reject }); send({ type: 'python', ask: asks, job }); }));
 
   async function advance() {
     const me = live;
@@ -40,6 +45,9 @@ export function createHost(send: (m: FromEngine) => void) {
       if (live?.id === m.run) { live.until = m.time; void advance(); }
     } else if (m.type === 'swap') {
       if (live?.id === m.run) live.sim.swap(m.setup);
+    } else if (m.type === 'python') {
+      const a = asked.get(m.ask); asked.delete(m.ask);
+      if (m.result) a?.resolve(m.result); else a?.reject(new Error(m.error));
     } else if (m.type === 'network') {
       addNetwork(m.id, m.model, m.wasm).then(on => send({ type: 'answer', call: m.call, on }), e => send({ type: 'answer', call: m.call, error: String(e instanceof Error ? e.message : e) }));
     } else {

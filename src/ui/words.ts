@@ -3,12 +3,12 @@ import { decidingModel, optionsFor, seeingModel } from '../core/sim';
 import { SCENARIOS } from '../core/world';
 import type { Run, Setup } from '../core/types';
 
-export const setupName = (s: Setup) => `${s.seeing.map(id => seeingModel(id)?.name ?? id).join(' + ') || 'Nothing'}, ${decidingModel(s.deciding)?.name ?? s.deciding}`;
+export const setupName = (s: Setup) => `${s.seeing.map(id => seeingModel(id, s)?.name ?? id).join(' + ') || 'Nothing'}, ${decidingModel(s.deciding, s)?.name ?? s.deciding}`;
 export const show = (v: number, step = 0.1) => v.toFixed(step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
 /** Settings that differ from the defaults, such as "Answers it may give 3". */
 export function changes(s: Setup) {
   const out: string[] = [];
-  for (const m of [...s.seeing.map(seeingModel), decidingModel(s.deciding)]) if (m) { const now = optionsFor(m, s); for (const o of m.options) if (now[o.key] !== o.value) out.push(`${o.label} ${show(now[o.key], o.step)}${o.unit && ' ' + o.unit}`); }
+  for (const m of [...s.seeing.map(id => seeingModel(id, s)), decidingModel(s.deciding, s)]) if (m) { const now = optionsFor(m, s); for (const o of m.options) if (now[o.key] !== o.value) out.push(`${o.label} ${show(now[o.key], o.step)}${o.unit && ' ' + o.unit}`); }
   if (s.seeDelay) out.push(`${s.seeDelay} ms to see`);
   if (s.decideDelay) out.push(`${s.decideDelay} ms to decide`);
   return out.join(', ');

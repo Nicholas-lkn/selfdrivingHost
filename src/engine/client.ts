@@ -2,6 +2,8 @@
 import EngineWorker from './worker?worker&inline';
 import { createHost } from './host';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+import { download } from './download';
+import { runInPython } from '../python/client';
 import { NETWORKS } from '../core/networks';
 import type { FromEngine, Growth, ToEngine } from './protocol';
 import type { Options, Plan, Run, RunConfig, Setup } from '../core/types';
@@ -26,7 +28,9 @@ export class Engine {
     } catch { this.send = onPage(); }
   }
   private receive(m: FromEngine) {
-    if (m.type === 'answer') {
+    if (m.type === 'python') {
+      runInPython(m.job).then(result => this.send({ type: 'python', ask: m.ask, result }), e => this.send({ type: 'python', ask: m.ask, error: e instanceof Error ? e.message : String(e) }));
+    } else if (m.type === 'answer') {
       const p = this.pending.get(m.call); this.pending.delete(m.call);
       if (m.error) p?.reject(new Error(m.error)); else p?.resolve(m);
     } else if (m.run === this.live) { if (m.type === 'begun') this.listener?.begun(m.recording); else this.listener?.grew(m.growth); }
@@ -62,15 +66,5 @@ export class Engine {
     job.catch(() => { this.networks.delete(id); if (!this.given) this.wasm = null; });
     return job;
   }
-}
-async function download(url: string, count: (bytes: number) => void): Promise<ArrayBuffer> {
-  const r = await fetch(url).catch(() => null);
-  if (!r?.ok || !r.body) throw new Error('The network could not be downloaded. Check the connection and try again.');
-  const parts: Uint8Array[] = [], reader = r.body.getReader();
-  let size = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length; count(value.length); }
-  const all = new Uint8Array(size); let at = 0;
-  for (const p of parts) { all.set(p, at); at += p.length; }
-  return all.buffer;
 }
 export const engine = new Engine();

@@ -27,7 +27,10 @@ Positions are in metres from the car, x forward and y to the left.
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
 
-`src/engine` runs simulations in a Web Worker. `src/view` draws a recording with three.js.
+- `own.ts`: turns someone's Python file into a seeing or deciding model
+
+`src/python` runs that Python (Pyodide) in its own worker, so a loop that never ends can be
+stopped. `lab.py` holds the helpers people import. `src/engine` runs simulations in a Web Worker. `src/view` draws a recording with three.js.
 `src/ui` is the page around it, in Preact.
 
 One seed controls all chance, so the same seed and setup always drive the same way.
@@ -59,5 +62,21 @@ They run with ONNX Runtime Web, on the graphics card through WebGPU when the bro
 On the processor alone a drive plays many times slower than real time. The car's camera
 picture is drawn in code (`src/view/lifelike.ts`), because these networks were trained on
 photos and miss vehicles drawn as plain boxes.
+
+## Your own models
+
+Press "Write your own in Python" under Seeing or Deciding. A deciding model is one function:
+
+```python
+from lab import slide_to
+
+def decide(seen, car, options):
+    return slide_to(car, 0), 8.0      # a path in metres, and a speed in metres per second
+```
+
+A seeing model is `see(frame, options)` and returns `Seen(...)`. The editor lists everything
+you can use, and `src/python/starters` holds the examples. NumPy and OpenCV are in
+`public/python`. SciPy, scikit-learn and the rest of Pyodide's packages download from
+jsDelivr when you import them. PyTorch does not run in a browser.
 
 What comes next is in [docs/roadmap.md](docs/roadmap.md).
