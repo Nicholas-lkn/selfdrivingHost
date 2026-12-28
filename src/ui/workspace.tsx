@@ -6,6 +6,8 @@ import type { Setup } from '../core/types';
 import { FREE, LANE, LIME, SEEN } from '../view/colors';
 import { thoughtAt } from '../view/street';
 import { CareCard } from './care';
+import { SeeCode } from './code-view';
+import type { Reader } from './code-view';
 import { Arrow, Card, Choice, Slider } from './parts';
 import type { Editing } from './editor';
 import { player } from './player';
@@ -67,7 +69,7 @@ export function StatRow() {
   return <section class="stats" aria-label="How this run went">{p.run && statsOf(p.run).map(s => <div key={s.name}><span>{s.name}</span><strong class={s.bad ? 'bad' : ''}>{s.value}</strong><small>{s.note}</small></div>)}</section>;
 }
 
-export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loading: string; onChange(s: Setup): void; onEdit(e: Editing): void }) {
+export function Panels({ setup, loading, onChange, onEdit, onRead }: { setup: Setup; loading: string; onChange(s: Setup): void; onEdit(e: Editing): void; onRead(r: Reader): void }) {
   // Own models from the list, plus any a saved run brought along.
   const own = [...myModels(), ...Object.values(setup.own ?? {}).filter(m => !myModels().some(q => q.id === m.id))], seeOwn = own.filter(m => m.kind === 'seeing'), decideOwn = own.filter(m => m.kind === 'deciding');
   const decider = decidingModel(setup.deciding, setup)!, need = missing(setup);
@@ -81,6 +83,7 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
     <Card title="Seeing">
       <div class="choices">{[...SEEING, ...seeOwn].map(({ id, name }) => { const m = seeingModel(id, setup), mine = setup.own?.[id]; return <Choice key={id} many group="seeing" on={setup.seeing.includes(id)} name={name} tag={m?.tag ?? 'Your Python'} onPick={() => toggle(id)}>{m && <>
         <p>{m.about}</p>
+        {!setup.own?.[id] && <SeeCode onOpen={() => onRead({ kind: 'seeing', id })} />}
         {m.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(m, setup)[o.key]} onChange={v => option(id, o.key, v)} />)}
         {mine && <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing', model: mine })}>Edit {name}</button>}
       </>}</Choice>; })}</div>
@@ -96,6 +99,7 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
         <p>{m.about}</p>
         <code class="formula">{m.formula}</code>
         {m.tag === 'Learned' && <p class="small">This one copies simulated example drives made up on the spot. It is not a trained network yet.</p>}
+        {!setup.own?.[id] && <SeeCode onOpen={() => onRead({ kind: 'deciding', id })} />}
         {m.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(m, setup)[o.key]} onChange={v => option(id, o.key, v)} />)}
         {kept && <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding', model: kept })}>Edit {name}</button>}
       </>}</Choice>; })}</div>

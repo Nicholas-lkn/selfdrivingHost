@@ -13,6 +13,7 @@ One pull request per feature, in this order.
 | Your own seeing and deciding models in Python | #7 |
 | Compare setups over many streets, and say when a gap could be luck | #8 |
 | Space around recognized things, an emergency brake, and planners that know how slowly the car turns | #10 |
+| See the code behind every built-in model, and what it computes step by step | #11 |
 | New look based on road signs, and a workspace that fits one window | #9 |
 | End-to-end: one model that sees and decides | next |
 

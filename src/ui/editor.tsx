@@ -9,13 +9,13 @@ import { Card } from './parts';
 import { drafts, myModels, setDrafts, setMyModels } from './store';
 import { usePlayer } from './workspace';
 
-export type Editing = { kind: OwnModel['kind']; model?: OwnModel };
+export type Editing = { kind: OwnModel['kind']; model?: OwnModel; /** Name of the example to begin with. */ start?: string };
 const freeName = (kind: OwnModel['kind']) => { const base = kind === 'deciding' ? 'my_decider' : 'my_seer', taken = new Set(myModels().map(m => m.name)); let n = 1, name = base + '.py'; while (taken.has(name)) name = `${base}_${++n}.py`; return name; };
 
-export function Editor({ kind, model, onSaved, onDelete, onClose }: Editing & { onSaved(m: OwnModel): void; onDelete(m: OwnModel): void; onClose(): void }) {
-  const starters = STARTERS.filter(s => s.kind === kind), key = model?.id ?? 'new-' + kind, draft = drafts()[key];
+export function Editor({ kind, model, start, onSaved, onDelete, onClose }: Editing & { onSaved(m: OwnModel): void; onDelete(m: OwnModel): void; onClose(): void }) {
+  const starters = STARTERS.filter(s => s.kind === kind), key = model?.id ?? 'new-' + kind + (start ? '-' + start : ''), draft = drafts()[key];
   const [name, setName] = useState(draft?.name ?? model?.name ?? freeName(kind)), [state, setState] = useState<'idle' | 'busy' | 'saved'>('idle'), [problem, setProblem] = useState(''), [progress, setProgress] = useState('');
-  const code = useRef(draft?.code ?? model?.code ?? starters[0].code), box = useRef<CodeBox>(undefined!), place = useRef<HTMLDivElement>(null), save = useRef<() => unknown>(() => {});
+  const code = useRef(draft?.code ?? model?.code ?? (starters.find(s => s.name === start) ?? starters[0]).code), box = useRef<CodeBox>(undefined!), place = useRef<HTMLDivElement>(null), save = useRef<() => unknown>(() => {});
   const p = usePlayer(), id = useRef(model?.id ?? 'mine:' + Date.now().toString(36));
   const keepDraft = (n = name) => setDrafts({ ...drafts(), [key]: { name: n, code: code.current } });
   useEffect(() => {
