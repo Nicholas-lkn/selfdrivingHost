@@ -26,6 +26,9 @@ Positions are in metres from the car, x forward and y to the left.
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
 
+`src/engine` runs simulations in a Web Worker. `src/view` draws a recording with three.js.
+`src/ui` is the page around it, in Preact.
+
 One seed controls all chance, so the same seed and setup always drive the same way.
 
 ## Commands
@@ -34,6 +37,8 @@ Needs Node 22 or newer.
 
 ```sh
 npm install
+npm run dev          # open the address it prints
+npm run build        # one self-contained page in dist/index.html
 npm test             # all tests
 npm run typecheck
 npm run bench        # every decider on every scenario; add "-- lidar 5" for lidar, five seeds

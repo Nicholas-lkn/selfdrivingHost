@@ -1,0 +1,27 @@
+/* Turning numbers and setups into short text. */
+import { decidingModel, optionsFor, seeingModel } from '../core/sim';
+import type { Run, Setup } from '../core/types';
+
+export const setupName = (s: Setup) => `${s.seeing.map(id => seeingModel(id)?.name ?? id).join(' + ') || 'Nothing'}, ${decidingModel(s.deciding)?.name ?? s.deciding}`;
+export const show = (v: number, step = 0.1) => v.toFixed(step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
+/** Settings that differ from the defaults, such as "Answers it may give 3". */
+export function changes(s: Setup) {
+  const out: string[] = [];
+  for (const m of [...s.seeing.map(seeingModel), decidingModel(s.deciding)]) if (m) { const now = optionsFor(m, s); for (const o of m.options) if (now[o.key] !== o.value) out.push(`${o.label} ${show(now[o.key], o.step)}${o.unit && ' ' + o.unit}`); }
+  if (s.seeDelay) out.push(`${s.seeDelay} ms to see`);
+  if (s.decideDelay) out.push(`${s.decideDelay} ms to decide`);
+  return out.join(', ');
+}
+export interface Stat { name: string; value: string; note: string; bad: boolean }
+export function statsOf(run: Run): Stat[] {
+  const s = run.stats, hit = run.outcome === 'hit', stuck = run.outcome === 'stuck', what = run.actors.find(a => !a.parked)?.kind;
+  const total = s.visibleAt !== null && s.respondedAt !== null ? s.respondedAt - s.visibleAt : null, see = s.visibleAt !== null && s.seenAt !== null ? s.seenAt - s.visibleAt : null;
+  const hazard = run.config.scenario === 'person' ? 'person' : what ?? 'hazard';
+  return [
+    { name: 'Safety', value: hit ? '0 m' : s.closest >= 9 ? 'Clear' : s.closest.toFixed(1) + ' m', note: hit ? `Hit the ${run.hit} at ${(s.hitSpeed ?? 0).toFixed(1)} m/s` : s.closest >= 9 ? 'nothing near yet' : `closest pass, ${s.closestTo}`, bad: hit },
+    { name: 'Comfort', value: s.swerve.toFixed(1) + ' m/s²', note: `hardest swerve, braked at ${Math.max(0, s.brake).toFixed(1)}`, bad: s.swerve > 5 },
+    run.outcome === 'finished' ? { name: 'Progress', value: s.time.toFixed(1) + ' s', note: 'to finish', bad: false }
+      : { name: 'Progress', value: `${Math.min(s.goal, s.distance).toFixed(0)} of ${s.goal} m`, note: hit ? 'then it crashed' : stuck ? 'then it got stuck' : 'driven so far', bad: hit || stuck },
+    { name: 'Reaction time', value: total === null ? (run.outcome ? 'None' : '...') : total.toFixed(1) + ' s', note: s.visibleAt === null ? `the ${hazard} is not in view yet` : see === null ? `has not seen the ${hazard}` : total === null ? `saw the ${hazard}, no response yet` : `${see.toFixed(1)} s see + ${(total - see).toFixed(1)} s decide`, bad: total === null && !!run.outcome },
+  ];
+}
