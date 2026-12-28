@@ -17,6 +17,8 @@ import type { Template } from './store';
 import { StreetStage } from './street-stage';
 import { BUILT_IN, START } from './templates';
 import { changes, setupName } from './words';
+import { CodeView } from './code-view';
+import type { Reader } from './code-view';
 import { KeyRow, Panels, Plates, StatRow, Timeline, usePlayer } from './workspace';
 
 type Page = 'Workspace' | 'Templates' | 'Compare' | 'Saved runs';
@@ -26,7 +28,7 @@ export interface Place { page: Page; scenario: string; seed: number; setup: Setu
 export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place): void }) {
   const [page, setPage] = useState<Page>(from.page ?? 'Workspace'), [scenario, setScenario] = useState(from.scenario ?? 'truck'), [seed, setSeed] = useState(from.seed ?? 1), [setup, setSetup] = useState<Setup>(from.setup ?? START);
   const [explaining, setExplaining] = useState<number | null>(null), [focus, setFocus] = useState<Focus | null>(null), [note, setNote] = useState(''), [loading, setLoading] = useState('');
-  const [editing, setEditing] = useState<Editing | null>(from.editing ?? null);
+  const [editing, setEditing] = useState<Editing | null>(from.editing ?? null), [reader, setReader] = useState<Reader | null>(null);
   onPlace({ page, scenario, seed, setup, editing });
   const p = usePlayer(), waiting = useRef(0), latest = useRef(0);
   /** Everything a setup has to download: networks, and Python for own models. */
@@ -58,9 +60,9 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
     waiting.current = window.setTimeout(() => ready(next, () => { if (!player.swap(next)) drive({ setup: next }); }), 180);
   };
   const pickStreet = (id: string) => { setScenario(id); if (page === 'Workspace' || page === 'Templates') drive({ scenario: id }); };
-  const use = (t: Template) => { const s = withOwn(structuredClone(t.setup)), to = t.scenario ?? scenario; setSetup(s); setScenario(to); setPage('Workspace'); drive({ setup: s, scenario: to }); };
-  const watch = (c: RunConfig) => { setScenario(c.scenario); setSeed(c.seed); setSetup(structuredClone(c.setup)); setEditing(null); setPage('Workspace'); drive(c); };
-  const open = (r: Run) => { setScenario(r.config.scenario); setSeed(r.config.seed); setSetup(structuredClone(r.setups[r.setups.length - 1].setup)); setExplaining(null); setNote(''); player.open(r); setPage('Workspace'); };
+  const use = (t: Template) => { const s = withOwn(structuredClone(t.setup)), to = t.scenario ?? scenario; setSetup(s); setScenario(to); setReader(null); setPage('Workspace'); drive({ setup: s, scenario: to }); };
+  const watch = (c: RunConfig) => { setScenario(c.scenario); setSeed(c.seed); setSetup(structuredClone(c.setup)); setEditing(null); setReader(null); setPage('Workspace'); drive(c); };
+  const open = (r: Run) => { setScenario(r.config.scenario); setSeed(r.config.seed); setSetup(structuredClone(r.setups[r.setups.length - 1].setup)); setExplaining(null); setNote(''); player.open(r); setReader(null); setPage('Workspace'); };
   const saved = (m: OwnModel) => {
     const next = withOwn(m.kind === 'deciding' ? { ...setup, deciding: m.id } : { ...setup, seeing: setup.seeing.includes(m.id) ? setup.seeing : [m.id] });
     setEditing({ kind: m.kind, model: m }); setSetup(next); drive({ setup: next });
@@ -80,7 +82,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
       <select id="scenario" value={scenario} onChange={e => pickStreet(e.currentTarget.value)}>{SCENARIOS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
       <nav>{(['Workspace', 'Templates', 'Compare', 'Saved runs'] as Page[]).map(t => <button type="button" key={t} aria-current={t === page ? 'page' : undefined} onClick={() => go(t)}>{t}</button>)}</nav>
     </header>
-    <main class={editing && explaining === null ? 'split editing' : 'split'} hidden={page !== 'Workspace'}>
+    <main class={(editing || reader) && explaining === null ? 'split editing' : 'split'} hidden={page !== 'Workspace'}>
       <div class="big">
         <StreetStage focus={focus} hidden={page !== 'Workspace'}>{explaining === null ? <Plates setup={setup} /> : <div class="plate bottom"><p aria-live="polite">{focus?.stage?.text ?? 'Working it out again.'}</p></div>}</StreetStage>
         <KeyRow setup={setup} />
@@ -97,7 +99,8 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
         </>}
       </div>
       <aside>{explaining !== null && p.run ? <Explain key={explaining} run={p.run} index={explaining} onFocus={setFocus} onClose={() => setExplaining(null)} /> : editing ? <Editor {...editing} onSaved={saved} onDelete={forget} onClose={() => setEditing(null)} />
-        : <Panels setup={setup} loading={loading} onChange={change} onEdit={setEditing} />}</aside>
+        : reader ? <CodeView {...reader} setup={setup} onPython={start => { setReader(null); setEditing({ kind: reader.kind, start }); }} onClose={() => setReader(null)} />
+        : <Panels setup={setup} loading={loading} onChange={change} onEdit={setEditing} onRead={setReader} />}</aside>
     </main>
     {page === 'Templates' && <Templates setup={setup} scenario={scenario} onUse={use} />}
     {page === 'Compare' && <Compare setup={setup} scenario={scenario} prepare={s => Promise.all(needs(s).map(get => get(() => {}))).then(() => {})} onWatch={watch} />}

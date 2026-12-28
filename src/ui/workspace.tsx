@@ -6,6 +6,8 @@ import type { Setup } from '../core/types';
 import { FREE, LANE, LIME, SEEN } from '../view/colors';
 import { thoughtAt } from '../view/street';
 import { CareCard } from './care';
+import { SeeCode } from './code-view';
+import type { Reader } from './code-view';
 import { Card, Choice, Slider } from './parts';
 import type { Editing } from './editor';
 import { player } from './player';
@@ -63,7 +65,7 @@ export function StatRow() {
   return <section class="stats" aria-label="How this run went">{p.run && statsOf(p.run).map(s => <div key={s.name}><span>{s.name}</span><strong class={s.bad ? 'bad' : ''}>{s.value}</strong><small>{s.note}</small></div>)}</section>;
 }
 
-export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loading: string; onChange(s: Setup): void; onEdit(e: Editing): void }) {
+export function Panels({ setup, loading, onChange, onEdit, onRead }: { setup: Setup; loading: string; onChange(s: Setup): void; onEdit(e: Editing): void; onRead(r: Reader): void }) {
   // Own models from the list, plus any a saved run brought along.
   const own = [...myModels(), ...Object.values(setup.own ?? {}).filter(m => !myModels().some(q => q.id === m.id))], seeOwn = own.filter(m => m.kind === 'seeing'), decideOwn = own.filter(m => m.kind === 'deciding');
   const decider = decidingModel(setup.deciding, setup)!, need = missing(setup);
@@ -77,7 +79,7 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
     <Card title="Seeing">
       <div class="list">{SEEING.map(m => <Choice key={m.id} tick on={setup.seeing.includes(m.id)} name={m.name} tag={m.tag} onPick={() => toggle(m.id)} />)}{seeOwn.map(m => <Choice key={m.id} tick on={setup.seeing.includes(m.id)} name={m.name} tag="Your Python" onPick={() => toggle(m.id)} />)}</div>
       <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing' })}>Write your own in Python</button>
-      {setup.seeing.map(id => { const m = seeingModel(id, setup)!, now = optionsFor(m, setup); return <div class="model" key={id}><p>{m.about}</p>{setup.own?.[id] && <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing', model: setup.own![id] })}>Edit {m.name}</button>}{m.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => option(id, o.key, v)} />)}</div>; })}
+      {setup.seeing.map(id => { const m = seeingModel(id, setup)!, now = optionsFor(m, setup); return <div class="model" key={id}><p>{m.about}</p>{setup.own?.[id] && <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing', model: setup.own![id] })}>Edit {m.name}</button>}{!setup.own?.[id] && <SeeCode onOpen={() => onRead({ kind: 'seeing', id })} />}{m.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => option(id, o.key, v)} />)}</div>; })}
       {need.length > 0 && <p class="warning" role="status">{setup.seeing.length ? `${decider.name} needs ${need.map(n => words[n]).join(' and ')}. Turn on ${helper(need[0])}, or see how it does without.` : 'Nothing is seeing the street. Turn on a model, or watch it drive blind.'}</p>}
       {loading && <p class="loading" role="status">{loading}</p>}
       {delay('seeDelay', 'Time to see', 'How old the picture is by the time the car can use it.')}
@@ -89,6 +91,7 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
       <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding' })}>Write your own in Python</button>
       <p>{decider.about}</p>
       {setup.own?.[decider.id] && <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding', model: setup.own![decider.id] })}>Edit {decider.name}</button>}
+      {!setup.own?.[decider.id] && <SeeCode onOpen={() => onRead({ kind: 'deciding', id: decider.id })} />}
       {decider.tag === 'Learned' && <p class="small">This one copies simulated example drives made up on the spot. It is not a trained network yet.</p>}
       {decider.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(decider, setup)[o.key]} onChange={v => option(decider.id, o.key, v)} />)}
       {delay('decideDelay', 'Thinking time', 'How long the car keeps following its old plan while it thinks.')}
