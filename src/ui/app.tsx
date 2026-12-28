@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SCENARIOS } from '../core/world';
-import type { OwnModel, Run, Setup } from '../core/types';
+import type { OwnModel, Run, RunConfig, Setup } from '../core/types';
 import { engine } from '../engine/client';
 import { networksFor } from '../core/sim';
 import type { Focus } from '../view/street';
 import { thoughtAt } from '../view/street';
 import { preparePython } from '../python/client';
+import { Compare } from './compare';
 import { Editor } from './editor';
 import type { Editing } from './editor';
 import { Explain } from './explain';
@@ -18,7 +19,7 @@ import { BUILT_IN, START } from './templates';
 import { changes, setupName } from './words';
 import { KeyRow, Panels, Plates, StatRow, Timeline, usePlayer } from './workspace';
 
-type Page = 'Workspace' | 'Templates' | 'Saved runs';
+type Page = 'Workspace' | 'Templates' | 'Compare' | 'Saved runs';
 /** Where someone is in the page, enough to bring them back after a reload. */
 export interface Place { page: Page; scenario: string; seed: number; setup: Setup; editing: Editing | null }
 
@@ -28,12 +29,16 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
   const [editing, setEditing] = useState<Editing | null>(from.editing ?? null);
   onPlace({ page, scenario, seed, setup, editing });
   const p = usePlayer(), waiting = useRef(0), latest = useRef(0);
+  /** Everything a setup has to download: networks, and Python for own models. */
+  const needs = (s: Setup): ((progress: (share: number) => void) => Promise<unknown>)[] => {
+    const code = Object.values(s.own ?? {}).map(m => m.code).join('\n');
+    return [...networksFor(s).map(id => (v: (n: number) => void) => engine.network(id, v)), ...(code ? [(v: (n: number) => void) => preparePython(code, v)] : [])];
+  };
   /** Download whatever the setup needs, then carry on, unless something newer was asked for meanwhile. */
   const ready = async (s: Setup, then: () => void) => {
-    const me = ++latest.current, code = Object.values(s.own ?? {}).map(m => m.code).join('\n');
-    const need = [...networksFor(s).map(id => (v: (n: number) => void) => engine.network(id, v) as Promise<unknown>), ...(code ? [(v: (n: number) => void) => preparePython(code, v) as Promise<unknown>] : [])];
+    const me = ++latest.current, need = needs(s);
     if (need.length) {
-      const share = need.map(() => 0), tell = () => { if (me === latest.current) setLoading(`Getting ${code ? 'Python' : 'the network'} ready. ${Math.round((100 * share.reduce((a, b) => a + b, 0)) / need.length)}% downloaded.`); };
+      const share = need.map(() => 0), tell = () => { if (me === latest.current) setLoading(`Getting ${s.own ? 'Python' : 'the network'} ready. ${Math.round((100 * share.reduce((a, b) => a + b, 0)) / need.length)}% downloaded.`); };
       const slow = setTimeout(tell, 150);
       try { await Promise.all(need.map((get, i) => get(v => { share[i] = v; tell(); }).then(() => { share[i] = 1; }))); }
       catch (e) { clearTimeout(slow); if (me === latest.current) setLoading(e instanceof Error ? e.message : String(e)); return; }
@@ -52,8 +57,9 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
     clearTimeout(waiting.current);
     waiting.current = window.setTimeout(() => ready(next, () => { if (!player.swap(next)) drive({ setup: next }); }), 180);
   };
-  const pickStreet = (id: string) => { setScenario(id); if (page !== 'Saved runs') drive({ scenario: id }); };
+  const pickStreet = (id: string) => { setScenario(id); if (page === 'Workspace' || page === 'Templates') drive({ scenario: id }); };
   const use = (t: Template) => { const s = withOwn(structuredClone(t.setup)), to = t.scenario ?? scenario; setSetup(s); setScenario(to); setPage('Workspace'); drive({ setup: s, scenario: to }); };
+  const watch = (c: RunConfig) => { setScenario(c.scenario); setSeed(c.seed); setSetup(structuredClone(c.setup)); setEditing(null); setPage('Workspace'); drive(c); };
   const open = (r: Run) => { setScenario(r.config.scenario); setSeed(r.config.seed); setSetup(structuredClone(r.setups[r.setups.length - 1].setup)); setExplaining(null); setNote(''); player.open(r); setPage('Workspace'); };
   const saved = (m: OwnModel) => {
     const next = withOwn(m.kind === 'deciding' ? { ...setup, deciding: m.id } : { ...setup, seeing: setup.seeing.includes(m.id) ? setup.seeing : [m.id] });
@@ -72,7 +78,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
       <h1>Self-driving lab</h1>
       <label for="scenario">Scenario</label>
       <select id="scenario" value={scenario} onChange={e => pickStreet(e.currentTarget.value)}>{SCENARIOS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-      <nav>{(['Workspace', 'Templates', 'Saved runs'] as Page[]).map(t => <button type="button" key={t} aria-current={t === page ? 'page' : undefined} onClick={() => go(t)}>{t}</button>)}</nav>
+      <nav>{(['Workspace', 'Templates', 'Compare', 'Saved runs'] as Page[]).map(t => <button type="button" key={t} aria-current={t === page ? 'page' : undefined} onClick={() => go(t)}>{t}</button>)}</nav>
     </header>
     <main class={editing && explaining === null ? 'split editing' : 'split'} hidden={page !== 'Workspace'}>
       <div class="big">
@@ -94,6 +100,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
         : <Panels setup={setup} loading={loading} onChange={change} onEdit={setEditing} />}</aside>
     </main>
     {page === 'Templates' && <Templates setup={setup} scenario={scenario} onUse={use} />}
+    {page === 'Compare' && <Compare setup={setup} scenario={scenario} prepare={s => Promise.all(needs(s).map(get => get(() => {}))).then(() => {})} onWatch={watch} />}
     {page === 'Saved runs' && <Runs scenario={scenario} active onOpen={open} />}
   </>;
 }

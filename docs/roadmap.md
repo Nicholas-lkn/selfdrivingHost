@@ -11,8 +11,8 @@ One pull request per feature, in this order.
 | More situations that test detection and identification, and a recognition score | #5 |
 | Remove the build plugin with vulnerable packages | #6 |
 | Your own seeing and deciding models in Python | #7 |
-| Fairer comparison: the same setups over several seeds | next |
-| End-to-end: one model that sees and decides | |
+| Compare setups over many streets, and say when a gap could be luck | #8 |
+| End-to-end: one model that sees and decides | next |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
 
