@@ -82,12 +82,12 @@ export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; s
       <ul class="contenders">{rows.map((r, i) => <li key={i}><div><b class="bright">{setupName(r.setup)}</b><small>{changes(r.setup) || 'Default settings'}</small></div><button type="button" class="btn" disabled={busy} aria-label={`Remove ${setupName(r.setup)}`} onClick={() => keep({ rows: rows.filter(q => q !== r) })}>Remove</button></li>)}</ul>
       <div class="row">
         <label class="hide" for="add-setup">Add a setup</label>
-        <select id="add-setup" class="dark" disabled={busy || rows.length >= MOST} onChange={e => { const c = all[+e.currentTarget.value]; if (e.currentTarget.value && c) add(c.setup); e.currentTarget.value = ''; }}>
+        <select id="add-setup" disabled={busy || rows.length >= MOST} onChange={e => { const c = all[+e.currentTarget.value]; if (e.currentTarget.value && c) add(c.setup); e.currentTarget.value = ''; }}>
           <option value="">{rows.length >= MOST ? `${MOST} is the most at once` : 'Add a setup'}</option>
           {choices.map(c => <optgroup key={c.group} label={c.group}>{c.items.map(x => <option key={x.name} value={all.indexOf(x)}>{x.name}</option>)}</optgroup>)}
         </select>
-        <label for="where">On</label><select id="where" class="dark" disabled={busy} value={everywhere ? 'all' : 'one'} onChange={e => keep({ everywhere: e.currentTarget.value === 'all' })}><option value="one">{SCENARIOS.find(s => s.id === scenario)!.name}</option><option value="all">Every scenario</option></select>
-        <label for="streets">Streets each</label><select id="streets" class="dark" disabled={busy} value={streets} onChange={e => keep({ streets: +e.currentTarget.value })}>{[5, 10, 20, 40].map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <label for="where">On</label><select id="where" disabled={busy} value={everywhere ? 'all' : 'one'} onChange={e => keep({ everywhere: e.currentTarget.value === 'all' })}><option value="one">{SCENARIOS.find(s => s.id === scenario)!.name}</option><option value="all">Every scenario</option></select>
+        <label for="streets">Streets each</label><select id="streets" disabled={busy} value={streets} onChange={e => keep({ streets: +e.currentTarget.value })}>{[5, 10, 20, 40].map(n => <option key={n} value={n}>{n}</option>)}</select>
         {busy ? <button type="button" class="btn" onClick={stop}>Stop</button> : <button type="button" class="btn solid" disabled={!rows.length} onClick={start}>Drive them all</button>}
         {busy && <progress aria-label="Drives done" value={count.at} max={count.of} />}
         <span role="status">{busy ? `${count.at} of ${count.of} drives` : note}</span>

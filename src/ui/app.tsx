@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { SCENARIOS } from '../core/world';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { CAR } from '../core/road';
+import { SCENARIOS, World } from '../core/world';
 import type { OwnModel, Run, RunConfig, Setup } from '../core/types';
 import { engine } from '../engine/client';
 import { networksFor } from '../core/sim';
+import { SEEN } from '../view/colors';
 import type { Focus } from '../view/street';
 import { thoughtAt } from '../view/street';
 import { preparePython } from '../python/client';
@@ -14,10 +16,11 @@ import { player } from './player';
 import { Runs } from './runs';
 import { myModels, myTemplates, saveRun, setMyModels, setMyTemplates, withOwn } from './store';
 import type { Template } from './store';
+import { Footprint, StreetPlan } from './street-plan';
 import { StreetStage } from './street-stage';
 import { BUILT_IN, START } from './templates';
 import { changes, setupName } from './words';
-import { KeyRow, Panels, Plates, StatRow, Timeline, usePlayer } from './workspace';
+import { DecisionSign, KeyRow, Panels, RunNotes, StatRow, Timeline, usePlayer } from './workspace';
 
 type Page = 'Workspace' | 'Templates' | 'Compare' | 'Saved runs';
 /** Where someone is in the page, enough to bring them back after a reload. */
@@ -48,6 +51,17 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
   };
   const drive = (more: { scenario?: string; seed?: number; setup?: Setup } = {}) => { clearTimeout(waiting.current); setExplaining(null); setNote(''); const config = { scenario, seed, setup, ...more }; void ready(config.setup, () => player.start(config)); };
   useEffect(() => { drive(); }, []);
+  // The usual keys of a video player, unless someone is typing or on a control that uses them itself.
+  useEffect(() => {
+    if (page !== 'Workspace' || explaining !== null) return;
+    const press = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest('input, select, button, summary, [contenteditable]')) return;
+      if (e.key === ' ') player.toggle(); else if (e.key === 'ArrowLeft') player.step(-1); else if (e.key === 'ArrowRight') player.step(1); else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, [page, explaining]);
   const go = (to: Page) => { setPage(to); if (to !== 'Workspace' && player.playing) player.toggle(); };
 
   const change = (wanted: Setup) => {
@@ -82,18 +96,20 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
     </header>
     <main class={editing && explaining === null ? 'split editing' : 'split'} hidden={page !== 'Workspace'}>
       <div class="big">
-        <StreetStage focus={focus} hidden={page !== 'Workspace'}>{explaining === null ? <Plates setup={setup} /> : <div class="plate bottom"><p aria-live="polite">{focus?.stage?.text ?? 'Working it out again.'}</p></div>}</StreetStage>
+        <StreetStage focus={focus} hidden={page !== 'Workspace'}>{explaining === null ? <DecisionSign /> : <div class="sign"><p aria-live="polite">{focus?.stage?.text ?? 'Working it out again.'}</p></div>}</StreetStage>
+        {explaining === null && <div class="transport">
+          <button type="button" class="btn solid" title="Space" onClick={() => p.toggle()}><svg viewBox="0 0 12 12" aria-hidden="true"><path d={p.playing ? 'M1 0h4v12H1z M7 0h4v12H7z' : 'M1 0l11 6L1 12z'} /></svg>{p.playing ? 'Pause' : p.atEnd ? 'Replay' : 'Play'}</button>
+          <button type="button" class="btn" onClick={() => drive()}>Restart</button>
+          <Timeline />
+        </div>}
         <KeyRow setup={setup} />
         {explaining === null && <>
-          <Timeline /><StatRow />
-          <div class="row">
-            <button type="button" class="btn solid" onClick={() => p.toggle()}>{p.playing ? 'Pause' : p.atEnd ? 'Replay' : 'Play'}</button>
-            <button type="button" class="btn" onClick={() => drive()}>Restart</button>
+          <StatRow />
+          <div class="actions"><div class="row">
             <button type="button" class="btn" disabled={!p.run?.thoughts.length} onClick={explain}>Explain this decision</button>
             <button type="button" class="btn" onClick={() => { setSeed(seed + 1); drive({ seed: seed + 1 }); }}>Shuffle the street</button>
-            <button type="button" class="btn end" disabled={!p.live || !p.run?.outcome || !!note} onClick={save}>Save run</button>
-          </div>
-          <p class="small" role="status">{note || `${SCENARIOS.find(s => s.id === scenario)!.about} Street number ${seed}. The same number and setup always drive the same way.`}</p>
+            <button type="button" class="btn" disabled={!p.live || !p.run?.outcome || !!note} onClick={save}>Save run</button>
+          </div><p class="small" role="status">{note || `${SCENARIOS.find(s => s.id === scenario)!.about} Street number ${seed}. The same number and setup always drive the same way.`}<RunNotes /></p></div>
         </>}
       </div>
       <aside>{explaining !== null && p.run ? <Explain key={explaining} run={p.run} index={explaining} onFocus={setFocus} onClose={() => setExplaining(null)} /> : editing ? <Editor {...editing} onSaved={saved} onDelete={forget} onClose={() => setEditing(null)} />
@@ -111,10 +127,24 @@ function Templates({ setup, scenario, onUse }: { setup: Setup; scenario: string;
   const add = (e: Event) => { e.preventDefault(); keep([...mine, { id: String(Date.now()), name: name.trim() || setupName(setup), about: '', scenario, setup: structuredClone(setup) }]); setName(''); };
   const line = (t: Template) => `${setupName(t.setup)}${changes(t.setup) && '. ' + changes(t.setup)}. On "${SCENARIOS.find(s => s.id === t.scenario)?.name}".`;
   return <main class="wide">
-    <div class="tiles">{BUILT_IN.map(t => <section class="card" key={t.id}><h2>{t.name}</h2><p>{t.about}</p><p class="small">{line(t)}</p><p class="bright">{t.watch}</p><button type="button" class="btn solid" onClick={() => onUse(t)}>Drive this one</button></section>)}</div>
+    <p class="lead">Ready-made setups for the main ways of building a self-driving car. Each one opens in the workspace, where you can change anything.</p>
+    <ul class="templates">{BUILT_IN.map(t => <li class="template" key={t.id}>
+      <ScenarioPlan id={t.scenario!} />
+      <div><h2>{t.name}</h2><p>{t.about}</p><p><b>What to watch for: </b>{t.watch}</p><p class="small">{line(t)}</p></div>
+      <button type="button" class="btn" aria-label={`Drive ${t.name}`} onClick={() => onUse(t)}>Drive this one</button>
+    </li>)}</ul>
     <section class="card"><h2>Your templates</h2>
       {mine.map(t => <div class="mine" key={t.id}><div><b class="bright">{t.name}</b><p class="small">{line(t)}</p></div><button type="button" class="btn" onClick={() => onUse(t)}>Drive this one</button><button type="button" class="btn" aria-label={`Delete ${t.name}`} onClick={() => keep(mine.filter(m => m !== t))}>Delete</button></div>)}
       <form class="row" onSubmit={add}><label for="own-name">Keep the workspace setup as</label><input id="own-name" type="text" value={name} placeholder={setupName(setup)} onInput={e => setName(e.currentTarget.value)} /><button class="btn">Save template</button></form>
     </section>
   </main>;
+}
+
+/** What stands in the way in a scenario, in the same colours the car's view uses. */
+function ScenarioPlan({ id }: { id: string }) {
+  const { scenario, actors, car } = useMemo(() => new World(SCENARIOS.find(s => s.id === id)!, 1), [id]);
+  return <StreetPlan label={`${scenario.name}, from above`}>
+    {actors.map(a => <Footprint key={a.id} {...a} fill={a.parked ? '#8F9799' : SEEN[a.kind]} />)}
+    <Footprint x={car.x} y={car.y} length={CAR.length} width={CAR.width} fill="#FFFFFF" />
+  </StreetPlan>;
 }

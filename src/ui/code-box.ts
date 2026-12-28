@@ -8,19 +8,19 @@ import { tags as t } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
 
 const look = EditorView.theme({
-  '&': { backgroundColor: '#23232C', color: '#FFF9EC', borderRadius: '12px', fontSize: '14px' },
-  '&.cm-focused': { outline: '3px solid #2FD0FF' },
-  '.cm-scroller': { fontFamily: "'Martian Mono', ui-monospace, monospace", lineHeight: '1.7', minHeight: '320px', maxHeight: '62vh' },
-  '.cm-gutters': { backgroundColor: '#23232C', color: '#A9A7B8', border: 'none' },
-  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: '#363642' },
-  '.cm-cursor': { borderLeftColor: '#FFF9EC' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: '#4C4C5B !important' },
-  '.cm-tooltip': { backgroundColor: '#363642', color: '#FFF9EC', border: '1px solid #8F8E9E' },
-  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: '#FFF9EC', color: '#23232C' },
-}, { dark: true });
+  '&': { backgroundColor: '#FFFFFF', color: '#1B211F', border: '1px solid #7A857F', borderRadius: '4px', fontSize: '14px' },
+  '&.cm-focused': { outline: '3px solid #1257A8' },
+  '.cm-scroller': { fontFamily: "'Overpass Mono', ui-monospace, monospace", fontVariantLigatures: 'none', lineHeight: '1.7', minHeight: '320px', maxHeight: '62vh' },
+  '.cm-gutters': { backgroundColor: '#FFFFFF', color: '#5E6964', border: 'none' },
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: '#ECEFED' },
+  '.cm-cursor': { borderLeftColor: '#1B211F' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: '#BFD9F5 !important' },
+  '.cm-tooltip': { backgroundColor: '#FFFFFF', color: '#1B211F', border: '1px solid #7A857F' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: '#00664B', color: '#FFFFFF' },
+}, { dark: false });
 const colours = HighlightStyle.define([
-  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword], color: '#FF9BE0' }, { tag: [t.number, t.bool, t.null], color: '#D6FF3F' },
-  { tag: [t.string, t.docString], color: '#FFC58A' }, { tag: t.comment, color: '#B9B6C6' }, { tag: [t.function(t.variableName), t.definition(t.function(t.variableName)), t.className], color: '#2FD0FF' },
+  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword], color: '#9A1F6E' }, { tag: [t.number, t.bool, t.null], color: '#8A4400' },
+  { tag: [t.string, t.docString], color: '#00664B' }, { tag: t.comment, color: '#5E6964' }, { tag: [t.function(t.variableName), t.definition(t.function(t.variableName)), t.className], color: '#1257A8' },
 ]);
 
 export interface CodeBox { set(code: string): void; mark(line: number | null, message: string): void; close(): void }

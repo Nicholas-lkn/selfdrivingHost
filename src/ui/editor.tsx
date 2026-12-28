@@ -44,7 +44,7 @@ export function Editor({ kind, model, onSaved, onDelete, onClose }: Editing & { 
     <Card title={kind === 'deciding' ? 'Your own way of deciding' : 'Your own way of seeing'}>
       <div class="fields">
         <label for="model-name">Name</label><input id="model-name" type="text" value={name} onInput={e => { setName(e.currentTarget.value); keepDraft(e.currentTarget.value); }} />
-        <label for="start-from">Start from</label><select id="start-from" class="dark" onChange={e => { const s = starters[+e.currentTarget.value]; if (s) box.current?.set(s.code); e.currentTarget.value = ''; }}><option value="">Pick an example</option>{starters.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}</select>
+        <label for="start-from">Start from</label><select id="start-from" onChange={e => { const s = starters[+e.currentTarget.value]; if (s) box.current?.set(s.code); e.currentTarget.value = ''; }}><option value="">Pick an example</option>{starters.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}</select>
       </div>
       <div ref={place} class="code" />
       {progress && <p class="loading" role="status">{progress}</p>}

@@ -12,6 +12,7 @@ One pull request per feature, in this order.
 | Remove the build plugin with vulnerable packages | #6 |
 | Your own seeing and deciding models in Python | #7 |
 | Compare setups over many streets, and say when a gap could be luck | #8 |
+| New look based on road signs, and a workspace that fits one window | this one |
 | End-to-end: one model that sees and decides | next |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.

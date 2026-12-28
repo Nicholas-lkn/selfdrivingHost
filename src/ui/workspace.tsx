@@ -5,11 +5,11 @@ import { SEEING } from '../core/seeing';
 import type { Setup } from '../core/types';
 import { FREE, LANE, LIME, SEEN } from '../view/colors';
 import { thoughtAt } from '../view/street';
-import { Card, Choice, Slider } from './parts';
+import { Arrow, Card, Choice, Slider } from './parts';
 import type { Editing } from './editor';
 import { player } from './player';
 import { myModels } from './store';
-import { statsOf } from './words';
+import { statsOf, wayOf } from './words';
 
 /** Redraw a component a few times a second while something is playing, and on every change. */
 export function usePlayer() {
@@ -21,15 +21,15 @@ export function usePlayer() {
   return player;
 }
 
-export function Plates({ setup }: { setup: Setup }) {
+/** What the car has decided, or how the run ended. */
+export function DecisionSign() {
   const p = usePlayer(), run = p.run, thought = run?.thoughts[thoughtAt(run, p.time)];
-  const now = run && thought ? run.setups[thought.setup].setup : setup, shown = decidingModel(now.deciding, now);
-  const s = run?.stats, end = p.atEnd && run?.outcome;
+  const s = run?.stats, end = p.atEnd && run?.outcome, ended = end || run?.error;
   const text = run?.error ? run.error : end === 'hit' ? `It hit the ${run!.hit}.` : end === 'stuck' ? 'It got stuck and gave up.' : end === 'finished' ? `It made it in ${s!.time.toFixed(1)} s.` : thought?.plan.reason ?? 'Starting up.';
-  return <>
-    <div class="plate top"><code>{shown?.formula}</code></div>
-    <div class={'plate bottom' + (end === 'hit' || run?.error ? ' bad' : '')}><p aria-live={p.playing ? 'off' : 'polite'}>{text}</p></div>
-  </>;
+  return <div class={'sign' + (end === 'hit' || run?.error ? ' bad' : end === 'stuck' ? ' stuck' : '')}>
+    {thought && !ended && <Arrow way={wayOf(thought.plan.path, thought.plan.speed, thought)} />}
+    <p aria-live={p.playing ? 'off' : 'polite'}>{text}</p>
+  </div>;
 }
 
 export function KeyRow({ setup }: { setup: Setup }) {
@@ -40,21 +40,25 @@ export function KeyRow({ setup }: { setup: Setup }) {
   if (vague) keys.push(['Something, type unknown', SEEN.unknown]);
   if (has.has('lanes')) keys.push(['Lane line', LANE]);
   if (has.has('free_road')) keys.push(['Free road', FREE]);
-  keys.push(['Paths considered', LIME], ['Path chosen', '#FFFFFF']);
+  keys.push(['Path considered', LIME], ['Path chosen', '#FFFFFF']);
   return <div class="keys">{keys.map(([name, c]) => <span key={name}><i style={{ background: c }} />{name}</span>)}</div>;
 }
 
 export function Timeline() {
-  const p = usePlayer(), run = p.run, total = p.over ? Math.max(0.05, p.edge) : Math.max(p.edge, 15), pct = (t: number) => (100 * t) / total + '%', swaps = (run?.setups.length ?? 1) - 1;
-  return <div class="timeline">
+  const p = usePlayer(), run = p.run, total = p.over ? Math.max(0.05, p.edge) : Math.max(p.edge, 15), pct = (t: number) => (100 * t) / total + '%';
+  return <>
     <div class="track">
       <i style={{ width: pct(p.edge) }} class="made" /><i style={{ width: pct(p.time) }} class="played" />
       {run?.setups.slice(1).map(s => <b key={s.t} style={{ left: pct(s.t) }} />)}
       <input type="range" aria-label="Moment in the run, in seconds" min={0} max={total} step={0.05} value={p.time} onInput={e => p.seek(+e.currentTarget.value)} />
     </div>
-    <div class="row between"><span role="status">{swaps ? `Mixed run, ${swaps} swap${swaps > 1 ? 's' : ''}. Restart to get one you can compare.` : 'One setup all the way through, so you can compare this run.'}</span>
-      <span class="bright">{p.time.toFixed(1)} s{p.playing && p.rate < 0.9 ? `, playing at ${p.rate.toFixed(1)}x real time` : ''}</span></div>
-  </div>;
+    <span class="clock">{p.time.toFixed(1)} s</span>
+  </>;
+}
+/** Things worth knowing about this run, shown only when they are true. */
+export function RunNotes() {
+  const p = usePlayer(), swaps = (p.run?.setups.length ?? 1) - 1;
+  return <>{swaps > 0 && ` Mixed run, ${swaps} swap${swaps > 1 ? 's' : ''}. Restart to get one you can compare.`}{p.playing && p.rate < 0.9 && ` Playing at ${p.rate.toFixed(1)}x real time.`}</>;
 }
 
 export function StatRow() {
@@ -74,22 +78,27 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
   const delay = (key: 'seeDelay' | 'decideDelay', label: string, help: string) => <Slider spec={{ key, label, help, min: 0, max: 600, step: 10, value: 0, unit: 'ms' }} value={setup[key]} onChange={v => onChange({ ...setup, [key]: v })} />;
   return <>
     <Card title="Seeing">
-      <div class="list">{SEEING.map(m => <Choice key={m.id} tick on={setup.seeing.includes(m.id)} name={m.name} tag={m.tag} onPick={() => toggle(m.id)} />)}{seeOwn.map(m => <Choice key={m.id} tick on={setup.seeing.includes(m.id)} name={m.name} tag="Your Python" onPick={() => toggle(m.id)} />)}</div>
-      <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing' })}>Write your own in Python</button>
-      {setup.seeing.map(id => { const m = seeingModel(id, setup)!, now = optionsFor(m, setup); return <div class="model" key={id}><p>{m.about}</p>{setup.own?.[id] && <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing', model: setup.own![id] })}>Edit {m.name}</button>}{m.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => option(id, o.key, v)} />)}</div>; })}
+      <div class="choices">{[...SEEING, ...seeOwn].map(({ id, name }) => { const m = seeingModel(id, setup), mine = setup.own?.[id]; return <Choice key={id} many group="seeing" on={setup.seeing.includes(id)} name={name} tag={m?.tag ?? 'Your Python'} onPick={() => toggle(id)}>{m && <>
+        <p>{m.about}</p>
+        {m.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(m, setup)[o.key]} onChange={v => option(id, o.key, v)} />)}
+        {mine && <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing', model: mine })}>Edit {name}</button>}
+      </>}</Choice>; })}</div>
       {need.length > 0 && <p class="warning" role="status">{setup.seeing.length ? `${decider.name} needs ${need.map(n => words[n]).join(' and ')}. Turn on ${helper(need[0])}, or see how it does without.` : 'Nothing is seeing the street. Turn on a model, or watch it drive blind.'}</p>}
       {loading && <p class="loading" role="status">{loading}</p>}
       {delay('seeDelay', 'Time to see', 'How old the picture is by the time the car can use it.')}
       {took.length > 0 && <div class="row"><p>Its networks really take about {Math.round(took.reduce((a, b) => a + b, 0))} ms on this computer.</p><button type="button" class="btn" disabled={setup.seeDelay === Math.min(600, real)} onClick={() => onChange({ ...setup, seeDelay: Math.min(600, real) })}>Use that</button></div>}
+      <button type="button" class="btn" onClick={() => onEdit({ kind: 'seeing' })}>Write your own in Python</button>
     </Card>
     <Card title="Deciding">
-      <div class="list">{DECIDING.map(m => <Choice key={m.id} on={m.id === setup.deciding} name={m.name} tag={m.tag} onPick={() => onChange({ ...setup, deciding: m.id })} />)}{decideOwn.map(m => <Choice key={m.id} on={m.id === setup.deciding} name={m.name} tag="Your Python" onPick={() => onChange({ ...setup, deciding: m.id, own: { ...setup.own, [m.id]: m } })} />)}</div>
-      <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding' })}>Write your own in Python</button>
-      <p>{decider.about}</p>
-      {setup.own?.[decider.id] && <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding', model: setup.own![decider.id] })}>Edit {decider.name}</button>}
-      {decider.tag === 'Learned' && <p class="small">This one copies simulated example drives made up on the spot. It is not a trained network yet.</p>}
-      {decider.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(decider, setup)[o.key]} onChange={v => option(decider.id, o.key, v)} />)}
+      <div class="choices">{[...DECIDING, ...decideOwn].map(({ id, name }) => { const m = decidingModel(id, setup), mine = own.find(q => q.id === id), kept = setup.own?.[id]; return <Choice key={id} group="deciding" on={id === setup.deciding} name={name} tag={m?.tag ?? 'Your Python'} onPick={() => onChange({ ...setup, deciding: id, ...(mine && { own: { ...setup.own, [id]: mine } }) })}>{m && <>
+        <p>{m.about}</p>
+        <code class="formula">{m.formula}</code>
+        {m.tag === 'Learned' && <p class="small">This one copies simulated example drives made up on the spot. It is not a trained network yet.</p>}
+        {m.options.map(o => <Slider key={o.key} spec={o} value={optionsFor(m, setup)[o.key]} onChange={v => option(id, o.key, v)} />)}
+        {kept && <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding', model: kept })}>Edit {name}</button>}
+      </>}</Choice>; })}</div>
       {delay('decideDelay', 'Thinking time', 'How long the car keeps following its old plan while it thinks.')}
+      <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding' })}>Write your own in Python</button>
     </Card>
   </>;
 }

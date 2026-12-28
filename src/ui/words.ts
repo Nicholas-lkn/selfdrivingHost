@@ -1,7 +1,9 @@
 /* Turning numbers and setups into short text. */
 import { decidingModel, optionsFor, seeingModel } from '../core/sim';
 import { SCENARIOS } from '../core/world';
-import type { Run, Setup } from '../core/types';
+import { side } from '../core/road';
+import type { Side } from '../core/road';
+import type { Point, Run, Setup, Thought } from '../core/types';
 
 export const setupName = (s: Setup) => `${s.seeing.map(id => seeingModel(id, s)?.name ?? id).join(' + ') || 'Nothing'}, ${decidingModel(s.deciding, s)?.name ?? s.deciding}`;
 export const show = (v: number, step = 0.1) => v.toFixed(step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
@@ -12,6 +14,11 @@ export function changes(s: Setup) {
   if (s.seeDelay) out.push(`${s.seeDelay} ms to see`);
   if (s.decideDelay) out.push(`${s.decideDelay} ms to decide`);
   return out.join(', ');
+}
+/** Which way a path goes. Plans are in the car's frame, so measure sideways from where the road was heading. */
+export function wayOf(path: Point[], speed: number, { pose }: Thought): Side {
+  const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
+  return side(path.map(q => [c * q[0] - s * q[1], pose.y + s * q[0] + c * q[1]]), speed);
 }
 export interface Stat { name: string; value: string; note: string; bad: boolean }
 export function statsOf(run: Run): Stat[] {
