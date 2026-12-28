@@ -5,6 +5,7 @@ import { SEEING } from '../core/seeing';
 import type { Setup } from '../core/types';
 import { FREE, LANE, LIME, SEEN } from '../view/colors';
 import { thoughtAt } from '../view/street';
+import { CareCard } from './care';
 import { Card, Choice, Slider } from './parts';
 import type { Editing } from './editor';
 import { player } from './player';
@@ -82,6 +83,7 @@ export function Panels({ setup, loading, onChange, onEdit }: { setup: Setup; loa
       {delay('seeDelay', 'Time to see', 'How old the picture is by the time the car can use it.')}
       {took.length > 0 && <div class="row"><p>Its networks really take about {Math.round(took.reduce((a, b) => a + b, 0))} ms on this computer.</p><button type="button" class="btn" disabled={setup.seeDelay === Math.min(600, real)} onClick={() => onChange({ ...setup, seeDelay: Math.min(600, real) })}>Use that</button></div>}
     </Card>
+    <CareCard setup={setup} onChange={onChange} />
     <Card title="Deciding">
       <div class="list">{DECIDING.map(m => <Choice key={m.id} on={m.id === setup.deciding} name={m.name} tag={m.tag} onPick={() => onChange({ ...setup, deciding: m.id })} />)}{decideOwn.map(m => <Choice key={m.id} on={m.id === setup.deciding} name={m.name} tag="Your Python" onPick={() => onChange({ ...setup, deciding: m.id, own: { ...setup.own, [m.id]: m } })} />)}</div>
       <button type="button" class="btn" onClick={() => onEdit({ kind: 'deciding' })}>Write your own in Python</button>

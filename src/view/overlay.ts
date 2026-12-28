@@ -2,6 +2,13 @@
 import * as THREE from 'three';
 import type { Point } from '../core/types';
 
+/** A closed line at distance `d` around a box of half-length a and half-width b, round at the corners. */
+export function outline(a: number, b: number, d: number): Point[] {
+  const p: Point[] = [];
+  [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sy], q) => { for (let k = 0; k <= 4; k++) { const t = (q + k / 4) * (Math.PI / 2); p.push([sx * a + d * Math.cos(t), sy * b + d * Math.sin(t)]); } });
+  return [...p, p[0], p[1]];
+}
+
 /** Many flat strips in one mesh, rebuilt whenever the plan changes. */
 export class Ribbons {
   readonly mesh: THREE.Mesh;

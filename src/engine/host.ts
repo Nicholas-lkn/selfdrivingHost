@@ -57,7 +57,7 @@ export function createHost(send: (m: FromEngine) => void) {
           if (!m.recording) throw new Error('That run is no longer loaded.');
           explaining = { key: m.key, explainer: new Explainer(m.recording) };
         }
-        return { plan: await explaining.explainer.at(m.index, m.change) };
+        return { plan: await explaining.explainer.at(m.index, m.change, m.care) };
       };
       queue = queue.then(work).then(r => send({ type: 'answer', call: m.call, ...r }), e => send({ type: 'answer', call: m.call, error: e instanceof Error ? e.message : String(e) }));
     }

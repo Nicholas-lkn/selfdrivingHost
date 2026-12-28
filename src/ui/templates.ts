@@ -1,6 +1,7 @@
+import { CARE } from '../core/sim';
 import type { Setup } from '../core/types';
 import type { Template } from './store';
-const setup = (seeing: string[], deciding: string, more: Partial<Setup> = {}): Setup => ({ seeing, deciding, options: {}, seeDelay: 0, decideDelay: 0, ...more });
+const setup = (seeing: string[], deciding: string, more: Partial<Setup> = {}): Setup => ({ seeing, deciding, options: {}, seeDelay: 0, decideDelay: 0, ...CARE, ...more });
 export const START = setup(['truth'], 'diffusion');
 export const BUILT_IN: (Template & { watch: string })[] = [
   { id: 'rulebook', name: 'Rulebook', scenario: 'works', setup: setup(['truth'], 'rules'),
@@ -17,5 +18,5 @@ export const BUILT_IN: (Template & { watch: string })[] = [
     watch: 'The faint paths start on both sides of the truck, then settle on one.' },
   { id: 'average', name: 'Why averaging fails', scenario: 'truck', setup: setup(['truth'], 'imitate'),
     about: 'Copies the average of many drivers. Half went left and half went right, so the average goes straight.',
-    watch: 'It drives at the truck. Set "Answers it may give" to 3 and try again.' },
+    watch: 'It drives straight at the truck, then stops with nowhere to go. Set "Answers it may give" to 3 and try again.' },
 ];

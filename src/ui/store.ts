@@ -18,7 +18,7 @@ async function runs<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => ID
   return otherwise();
 }
 export const storageWorks = () => kept;
-export const listRuns = async () => (await runs<Run[]>('readonly', s => s.getAll(), () => [...memory.values()])).filter(r => r.version === RUN_VERSION).sort((a, b) => b.created - a.created);
+export const listRuns = async () => (await runs<Run[]>('readonly', s => s.getAll(), () => [...memory.values()])).filter(r => r.version <= RUN_VERSION).sort((a, b) => b.created - a.created);
 export async function saveRun(run: Run, name: string): Promise<Run> {
   const saved = { ...structuredClone(run), id: crypto.randomUUID?.() ?? String(Date.now()), name, created: Date.now() };
   await runs<unknown>('readwrite', s => s.put(saved) as IDBRequest<unknown>, () => memory.set(saved.id, saved));

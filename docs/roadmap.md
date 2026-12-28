@@ -12,12 +12,15 @@ One pull request per feature, in this order.
 | Remove the build plugin with vulnerable packages | #6 |
 | Your own seeing and deciding models in Python | #7 |
 | Compare setups over many streets, and say when a gap could be luck | #8 |
+| Space around recognized things, an emergency brake, and planners that know how slowly the car turns | #10 |
 | End-to-end: one model that sees and decides | next |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
 
 ## Known limits
 
+- Someone who steps out from behind a parked van can still be hit when only lidar is on: they
+  come into view too late for some ways of deciding to stop.
 - "Copy the average" and "Diffusion" work from example drives made up on the spot. They
   show how those methods behave, but no network has been trained.
 - "Lidar clusters" finds that something is there, not what it is.

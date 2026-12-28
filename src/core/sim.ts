@@ -1,14 +1,15 @@
 /* The loop: sense, see, decide, drive, record, score. No drawing, no clock of its own. */
-import { CAR, ROAD, clearance } from './road';
+import { CAR, ROAD, clearance, pad } from './road';
 import { makeRng, mixSeed, toLocal, toWorld } from './math';
 import { drive } from './drive';
+import { emergencyBrake } from './brake';
 import { lidar, SCENARIOS, World } from './world';
 import { merge, SEEING, Tracker } from './seeing';
 import { DECIDING } from './deciding';
 import { ownDeciding, ownSeeing } from './own';
 import type { CameraImage, Car, DecidingModel, Frame, Marks, Memory, Options, Plan, Point, Run, RunConfig, Scene, Seen, SeeingModel, Setup, Thought } from './types';
 
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 export const TICK = 0.05, THINK_EVERY = 2;
 const TIME_LIMIT = 40, STUCK_AFTER = 9;
 
@@ -17,6 +18,11 @@ export const seeingModel = (id: string, setup: Setup): SeeingModel | undefined =
 export const decidingModel = (id: string, setup: Setup): DecidingModel | undefined => { const own = setup.own?.[id]; return DECIDING.find(m => m.id === id) ?? (own?.kind === 'deciding' ? ownDeciding(own) : undefined); };
 export const defaults = (m: { options: { key: string; value: number }[] }): Options => Object.fromEntries(m.options.map(o => [o.key, o.value]));
 export const optionsFor = (m: SeeingModel | DecidingModel, setup: Setup): Options => ({ ...defaults(m), ...setup.options[m.id] });
+/** What guards every way of deciding: the space to keep, and whether a last check may brake. */
+export interface Care { margin: number; brake: boolean }
+/** What new setups start with. Runs and templates from before this existed keep driving without either. */
+export const CARE: Care = { margin: 0.5, brake: true };
+export const careOf = (s: Setup): Care => ({ margin: s.margin ?? 0, brake: !!s.brake });
 export const isMixed = (run: Run) => run.setups.length > 1;
 /** The networks a setup has to download. */
 export const networksFor = (setup: Setup) => setup.seeing.flatMap(id => seeingModel(id, setup)?.network ?? []);
@@ -40,7 +46,7 @@ export class Sim {
   private tracker = new Tracker();
   private memories: Record<string, Memory> = {};
   private waiting: Thought[] = [];
-  private active: { path: Point[]; speed: number } = { path: [[0, 0], [60, 0]], speed: ROAD.cruise };
+  private active: { path: Point[]; speed: number; hard?: boolean } = { path: [[0, 0], [60, 0]], speed: ROAD.cruise };
   private still = 0;
 
   constructor(readonly config: RunConfig, private hooks: SimHooks = {}) {
@@ -73,7 +79,7 @@ export class Sim {
     if (!decider) throw new Error(`There is no deciding model called "${setup.deciding}".`);
     const { scene, picture } = await this.look(models, car, index);
     const memory = (this.memories['decide:' + decider.id] ??= {});
-    const plan = await decideOnce(decider, scene, car, w.time, optionsFor(decider, setup), memory, this.config.seed, index);
+    const plan = await decideOnce(decider, scene, car, w.time, optionsFor(decider, setup), memory, this.config.seed, index, careOf(setup));
     const thought: Thought = { t: w.time, actsAt: w.time + (setup.seeDelay + setup.decideDelay) / 1000, pose: car, scene, plan: slim(plan), setup: run.setups.length - 1, ...(picture && { picture }) };
     run.thoughts.push(thought);
     this.waiting.push(thought);
@@ -111,9 +117,9 @@ export class Sim {
     } catch (e) { run.error = e instanceof Error ? e.message : String(e); return; }
     while (this.waiting.length && this.waiting[0].actsAt <= w.time + 1e-9) {
       const t = this.waiting.shift()!;
-      this.active = { path: t.plan.path.map(p => toWorld(t.pose, p[0], p[1])), speed: t.plan.speed };
+      this.active = { path: t.plan.path.map(p => toWorld(t.pose, p[0], p[1])), speed: t.plan.speed, hard: t.plan.braked };
     }
-    drive(w.car, this.active.path, this.active.speed, TICK);
+    drive(w.car, this.active.path, this.active.speed, TICK, this.active.hard);
     w.move(TICK);
     this.recordTick();
     this.score();
@@ -172,9 +178,11 @@ export class Sim {
 }
 
 /** One decision. Recording and explaining both go through here, so they always agree. */
-export async function decideOnce(decider: DecidingModel, scene: Scene, car: Car, time: number, options: Options, memory: Memory, seed: number, index: number) {
+export async function decideOnce(decider: DecidingModel, scene: Scene, car: Car, time: number, options: Options, memory: Memory, seed: number, index: number, care: Care) {
   const view = { speed: car.speed, steering: car.steer, odometer: { x: car.x, y: car.y, heading: car.heading }, time, dt: TICK * THINK_EVERY };
-  return checkPlan(await decider.decide(structuredClone(scene), view, options, memory, makeRng(mixSeed(seed, 3, index))), decider.name);
+  const padded = { ...structuredClone(scene), objects: pad(structuredClone(scene.objects), care.margin) };
+  const plan = checkPlan(await decider.decide(padded, view, options, memory, makeRng(mixSeed(seed, 3, index))), decider.name);
+  return care.brake ? emergencyBrake(plan, scene, view) : plan;
 }
 function checkPlan(plan: Plan, name: string): Plan {
   const ok = plan && Array.isArray(plan.path) && plan.path.length > 1 && plan.path.every(p => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]));
