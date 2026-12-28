@@ -1,0 +1,29 @@
+{
+  "name": "self-driving-lab",
+  "version": "0.1.0",
+  "description": "A browser lab for learning how self-driving cars see and decide",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "bench": "vite-node test/bench.ts"
+  },
+  "dependencies": {
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-node": "^6.0.0",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}
