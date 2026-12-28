@@ -1,0 +1,16 @@
+import type { Options, Plan, Run, RunConfig, Setup, Stats, Thought, Tick } from '../core/types';
+
+export type ToEngine =
+  | { type: 'start'; run: number; config: RunConfig }
+  /** The simulation may run up to this moment, and no further. */
+  | { type: 'until'; run: number; time: number }
+  | { type: 'swap'; run: number; setup: Setup }
+  | { type: 'explain'; call: number; key: string; recording?: Run; index: number; change?: Options }
+  | { type: 'headless'; call: number; config: RunConfig };
+
+/** What was added to a run since the last message. */
+export interface Growth { ticks: Tick[]; thoughts: Thought[]; stats: Stats; setups: Run['setups']; outcome: Run['outcome']; hit: string | null; error: string | null }
+export type FromEngine =
+  | { type: 'begun'; run: number; recording: Run }
+  | { type: 'grew'; run: number; growth: Growth }
+  | { type: 'answer'; call: number; plan?: Plan; recording?: Run; error?: string };
