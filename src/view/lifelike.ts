@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { makeRng } from '../core/math';
 import { ROAD } from '../core/road';
 import type { Actor, Rng } from '../core/types';
+import { CRATES } from './models';
 
 const std = (color: string | number, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...more });
 const RUBBER = std('#111113'), RIM = std('#9A9DA0', { metalness: 0.6, roughness: 0.4 }), DARK = std('#1B1C1F'), GLASS = std('#0C1116', { roughness: 0.08, metalness: 0.4 }), PLATE = std('#F0F0E8'), CHROME = std('#C8CACC', { metalness: 0.8, roughness: 0.25 });
@@ -69,7 +70,13 @@ function van(a: Actor) {
     g.add(box(0.05, 0.72, 0.6, GLASS, -L / 2 + 0.03, s * 0.45, h * 0.72), box(0.08, 0.14, 0.6, LAMP, -L / 2 - 0.0, s * 0.93, 1.05), box(L * 0.16, 0.04, 0.55, GLASS, L * 0.17, s * (w / 2 + 0.01), h * 0.72));
     for (const x of [-L * 0.32, L * 0.32]) g.add(wheel(x, s * 0.95, 0.36));
   }
-  g.add(box(0.05, 0.52, 0.13, PLATE, -L / 2 - 0.03, 0, 0.75), box(0.1, w, 0.2, DARK, -L / 2, 0, 0.45));
+  g.add(box(0.05, 0.52, 0.13, PLATE, -L / 2 - 0.03, 0, 0.75), box(0.14, w * 0.96, 0.2, DARK, -L / 2, 0, 0.45));
+  // Door seam, handle, hinges, trim and a third brake light, so the back does not read as a white wall.
+  g.add(box(0.03, 0.025, h * 0.72, DARK, -L / 2 - 0.01, 0, h * 0.58), box(0.05, 0.22, 0.05, DARK, -L / 2 - 0.02, 0.2, 1.02), box(0.04, 0.5, 0.05, LAMP, -L / 2 + 0.05, 0, h * 0.93), box(0.03, w * 0.8, 0.03, std('#B5B7B8'), -L / 2 - 0.005, 0, 1.18), box(0.03, 0.28, 0.07, CHROME, -L / 2 - 0.02, -0.5, 0.95));
+  for (const s of [1, -1]) {
+    for (const z of [0.7, 1.25, 1.95]) g.add(box(0.05, 0.05, 0.12, DARK, -L / 2 - 0.0, s * 0.83, z));
+    g.add(box(L * 0.55, 0.02, 0.1, DARK, -L * 0.1, s * (w / 2 + 0.005), 0.62), box(0.12, 0.22, 0.26, DARK, L * 0.3, s * (w / 2 + 0.12), h * 0.62));
+  }
   return g;
 }
 export function lifelikePerson(shirt: string) {
@@ -108,10 +115,29 @@ function barrier(a: Actor) {
   for (let y = -w / 2 + 0.2; y <= w / 2; y += 1.55) g.add(box(0.7, 0.12, 0.08, foot, 0, y, 0.04), box(0.07, 0.07, 1.05, steel, 0, y, 0.52));
   return g;
 }
+function cargo(a: Actor) {
+  const g = new THREE.Group(), tape = std('#D9C39A', { roughness: 0.4 });
+  for (const [x, y, z, s] of CRATES) {
+    const l = s * a.width * 0.8, w = s * a.width, h = s * a.height * 1.1, crate = new THREE.Group();
+    crate.add(box(l, w, h, std(z ? '#B98C5E' : '#A67B4E')), box(l + 0.01, 0.07, h + 0.01, tape), box(0.02, w * 0.4, h * 0.3, std('#EDE8DC'), -l / 2, w * 0.2, 0)); crate.position.set(x * a.length, y * a.width, z * a.height + h / 2); crate.rotation.z = y * 0.8; g.add(crate);
+  }
+  return g;
+}
+function cyclist(a: Actor) {
+  const g = new THREE.Group(), frame = std('#2B5F9E', { metalness: 0.3, roughness: 0.4 }), rod = (from: [number, number], to: [number, number]) => { const d = Math.hypot(to[0] - from[0], to[1] - from[1]), m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, d, 8), frame); m.rotation.set(Math.PI / 2, 0, 0); const h = new THREE.Group(); h.add(m); h.position.set((from[0] + to[0]) / 2, 0, (from[1] + to[1]) / 2); h.rotation.y = Math.atan2(to[0] - from[0], to[1] - from[1]); g.add(h); };
+  for (const x of [-0.54, 0.54]) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.022, 10, 36).rotateX(Math.PI / 2), RUBBER); tyre.position.set(x, 0, 0.35); g.add(tyre); for (let i = 0; i < 6; i++) { const spoke = box(0.64, 0.006, 0.006, RIM, x, 0, 0.35); spoke.rotation.y = (i * Math.PI) / 6; g.add(spoke); } }
+  rod([-0.54, 0.35], [-0.2, 0.9]); rod([-0.54, 0.35], [-0.08, 0.35]); rod([-0.08, 0.35], [-0.22, 0.95]); rod([-0.08, 0.35], [0.42, 0.85]); rod([-0.2, 0.86], [0.42, 0.9]); rod([0.54, 0.35], [0.4, 1.0]);
+  g.add(box(0.26, 0.15, 0.05, DARK, -0.23, 0, 0.98), box(0.05, 0.52, 0.03, DARK, 0.42, 0, 1.02), box(0.04, 0.07, 0.06, LAMP, -0.34, 0, 0.85));
+  const rider = lifelikePerson(a.color); rider.scale.setScalar(0.93); rider.position.set(-0.24, 0, 0.12); rider.rotation.y = 0.35;
+  rider.getObjectByName('legA')!.rotation.y = -1.0; rider.getObjectByName('legB')!.rotation.y = -0.4;
+  for (const n of ['armA', 'armB']) rider.getObjectByName(n)!.rotation.y = -1.05;
+  g.add(rider);
+  return g;
+}
 const shadows = (g: THREE.Object3D) => { g.traverse(o => { o.castShadow = o.receiveShadow = true; }); return g; };
 export function lifelikeActor(a: Actor): THREE.Object3D {
   const r = makeRng(a.id * 77 + 5);
-  return shadows(a.kind === 'truck' ? truck(a) : a.kind === 'van' ? van(a) : a.kind === 'person' ? lifelikePerson(a.color) : a.kind === 'barrier' ? barrier(a) : car(a, r));
+  return shadows(a.kind === 'truck' ? truck(a) : a.kind === 'van' ? van(a) : a.kind === 'person' ? lifelikePerson(a.color) : a.kind === 'barrier' ? barrier(a) : a.kind === 'cargo' ? cargo(a) : a.kind === 'cyclist' ? cyclist(a) : car(a, r));
 }
 
 function speckle(base: number, amount: number, repeat: [number, number], seed: number, cracks = false) {

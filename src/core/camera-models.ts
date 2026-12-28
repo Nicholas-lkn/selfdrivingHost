@@ -12,7 +12,7 @@ export function planes(image: CameraImage, height = image.height) {
   return out;
 }
 /** The classes that matter on a street, out of the 80 the network knows. */
-const STREET: Record<number, [Kind, string]> = { 0: ['person', 'person'], 1: ['person', 'bicycle'], 2: ['car', 'car'], 3: ['person', 'motorcycle'], 5: ['truck', 'bus'], 7: ['truck', 'truck'] };
+const STREET: Record<number, [Kind, string]> = { 0: ['person', 'person'], 1: ['cyclist', 'bicycle'], 2: ['car', 'car'], 3: ['cyclist', 'motorcycle'], 5: ['truck', 'bus'], 7: ['truck', 'truck'] };
 const overlap = (a: Box, b: Box) => {
   const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top), area = (q: Box) => (q.right - q.left) * (q.bottom - q.top);
   return w <= 0 || h <= 0 ? 0 : (w * h) / (area(a) + area(b) - w * h);
@@ -26,6 +26,11 @@ export function readBoxes(rows: Float32Array, image: { width: number; height: nu
     const b: Box = { left: Math.max(0, rows[i]), top: Math.max(0, rows[i + 1] - top), right: Math.min(image.width, rows[i + 2]), bottom: Math.min(image.height, rows[i + 3] - top), kind: known[0], label: known[1], score };
     // The network may call one thing both a car and a truck. Keep the surer answer, and rows come sorted by score.
     if (!boxes.some(q => overlap(q, b) > 0.55)) boxes.push(b);
+  }
+  // Someone on a bike comes back as two boxes, a person and a bicycle. Make them one cyclist.
+  for (const bike of boxes.filter(b => b.kind === 'cyclist')) {
+    const rider = boxes.find(b => b.kind === 'person' && Math.min(b.right, bike.right) - Math.max(b.left, bike.left) > 0.5 * Math.min(b.right - b.left, bike.right - bike.left) && b.bottom > bike.top && b.top < bike.bottom);
+    if (rider) { boxes.splice(boxes.indexOf(rider), 1); Object.assign(bike, { left: Math.min(bike.left, rider.left), right: Math.max(bike.right, rider.right), top: Math.min(bike.top, rider.top), bottom: Math.max(bike.bottom, rider.bottom), label: 'cyclist', score: Math.max(bike.score, rider.score) }); }
   }
   return boxes;
 }

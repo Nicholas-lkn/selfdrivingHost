@@ -46,7 +46,7 @@ const rules: Planner = ({ ego, obs }, opt, mem) => {
     if (Math.abs(y - nearest) > 4) return 'two lanes away';
     if (!opt.allow) return 'lane changes are off';
     if (lead(y).gap < (lead(y).speed < 4 ? opt.look + 5 : L + 4)) return 'blocked ahead';
-    for (const o of obs) if (inLane(o, y) && o.x < ego.x + 5 && ego.x - o.x - (o.len + CAR.length) / 2 < 4 + Math.max(0, o.vx - ego.speed + 1) * 3) return 'car alongside or behind';
+    for (const o of obs) if (inLane(o, y) && o.x < ego.x + 5 && ego.x - o.x - (o.len + CAR.length) / 2 < (o.vx > 1 ? 4 + Math.max(0, o.vx - ego.speed + 1) * 3 : 0.3)) return 'car alongside or behind';
     return imagine(slideTo(ego, y, L), ego.speed, Math.max(ego.speed, 3), obs, 2.6).clearance < 0.15 ? 'too tight to turn' : '';
   };
   const checks = ROAD.lanes.map(y => ({ y, why: problem(y) })), settled = Math.abs(ego.y - mem.target) < 0.7, here = checks.find(c => c.y === mem.target)!;
@@ -58,7 +58,7 @@ const rules: Planner = ({ ego, obs }, opt, mem) => {
   const speed = Math.min(ROAD.cruise, Math.max(0, block.speed) + Math.sqrt(2 * 2.2 * Math.max(0, block.gap - 14)));
   let crawl = !settled && safe ? Math.max(speed, 3) : speed;
   // Someone on foot in our way or walking into it: stop short of them, whatever lane we want.
-  const walker = obs.find(o => o.wid < 1.2 && o.x > ego.x && o.x - ego.x < 32 && (Math.abs(o.y - ego.y) < 2.4 || (Math.abs(o.vy) > 0.3 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 0)));
+  const walker = obs.find(o => o.wid < 1.2 && o.vx < 1.5 && o.x > ego.x && o.x - ego.x < 32 && (Math.abs(o.y - ego.y) < 2.4 || (Math.abs(o.vy) > 0.3 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 0)));
   if (walker) crawl = Math.min(crawl, Math.sqrt(2 * 3 * Math.max(0, walker.x - ego.x - CAR.length / 2 - 4)));
   const candidates = checks.map(c => ({ path: slideTo(ego, c.y, L), speed: c.y === mem.target ? crawl : ROAD.cruise, weight: c.y === mem.target ? 1 : 0 }));
   const name = LANE[String(mem.target)], changing = Math.abs(ego.y - mem.target) >= 0.7;

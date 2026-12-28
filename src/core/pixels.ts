@@ -21,7 +21,7 @@ export function toPixel(lens: Lens, x: number, y: number, z = 0): Point | null {
 export interface Box { left: number; top: number; right: number; bottom: number; kind: Kind; label: string; score: number }
 const SIZE: Record<Kind, { length: number; width: [number, number]; height: number }> = {
   car: { length: 4.5, width: [1.6, 2.1], height: 1.5 }, van: { length: 5.4, width: [1.8, 2.3], height: 2.3 }, truck: { length: 8, width: [2.2, 2.8], height: 3.3 },
-  person: { length: 0.6, width: [0.4, 0.8], height: 1.75 }, barrier: { length: 0.8, width: [1, 8], height: 1.05 }, unknown: { length: 1, width: [0.5, 8], height: 1.5 },
+  person: { length: 0.6, width: [0.4, 0.8], height: 1.75 }, cyclist: { length: 1.8, width: [0.5, 0.9], height: 1.7 }, cargo: { length: 1.3, width: [0.5, 3], height: 1.1 }, barrier: { length: 0.8, width: [1, 8], height: 1.05 }, unknown: { length: 1, width: [0.5, 8], height: 1.5 },
 };
 /** Place a detected box on the road. Its bottom edge touches the ground at the object's near side. */
 export function placeBox(lens: Lens, b: Box): SeenObject | null {

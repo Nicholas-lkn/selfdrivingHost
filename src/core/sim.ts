@@ -50,7 +50,7 @@ export class Sim {
       id: '', name: '', created: 0, version: RUN_VERSION, config: structuredClone(config), setups: [{ t: 0, setup: structuredClone(config.setup) }],
       actors: this.world.actors.map(({ id, kind, x, y, vx, vy, length, width, height, color, parked }) => ({ id, kind, x, y, vx, vy, length, width, height, color, parked })),
       ticks: [], thoughts: [], outcome: null, hit: null, error: null,
-      stats: { closest: 9, closestTo: '', hitSpeed: null, swerve: 0, brake: 0, time: 0, distance: 0, goal: scenario.goal, visibleAt: null, seenAt: null, respondedAt: null },
+      stats: { closest: 9, closestTo: '', hitSpeed: null, swerve: 0, brake: 0, time: 0, distance: 0, goal: scenario.goal, recognition: { inView: 0, found: 0, named: 0, invented: 0 }, visibleAt: null, seenAt: null, respondedAt: null },
     };
     this.recordTick();
   }
@@ -75,7 +75,7 @@ export class Sim {
     const thought: Thought = { t: w.time, actsAt: w.time + (setup.seeDelay + setup.decideDelay) / 1000, pose: car, scene, plan: slim(plan), setup: run.setups.length - 1, ...(picture && { picture }) };
     run.thoughts.push(thought);
     this.waiting.push(thought);
-    this.scoreReaction(thought);
+    this.scoreReaction(thought); this.scoreRecognition(thought);
   }
 
   private async look(models: SeeingModel[], car: Car, index: number): Promise<{ scene: Scene; picture?: Blob }> {
@@ -141,9 +141,22 @@ export class Sim {
     else if (e.x > w.scenario.goal) run.outcome = 'finished';
     else if (this.still > STUCK_AFTER || w.time > TIME_LIMIT) run.outcome = 'stuck';
   }
+  /** Compare what was seen with what is really there, up to 35 m ahead. */
+  private scoreRecognition(t: Thought) {
+    const count = this.run.stats.recognition!, reach = 35, near = this.world.actors.map(a => { const [x, y] = toLocal(t.pose, a.x, a.y); return { a, x, y }; }).filter(q => q.x > 0 && q.x < reach + 8);
+    const fits = (o: Scene['objects'][0], q: (typeof near)[0]) => Math.abs(o.x - q.x) < (o.length + q.a.length) / 2 + 1 + q.x * 0.06 && Math.abs(o.y - q.y) < (o.width + q.a.width) / 2 + 0.4;
+    const off = (o: Scene['objects'][0], q: (typeof near)[0]) => Math.hypot(o.x - o.length / 2 - q.x + q.a.length / 2, 2 * (o.y - q.y));
+    for (const q of near) {
+      if (q.x > reach || !this.world.visible(q.a)) continue;
+      count.inView++;
+      const best = t.scene.objects.filter(o => fits(o, q)).sort((a, b) => off(a, q) - off(b, q))[0];
+      if (best) { count.found++; if (best.kind === q.a.kind) count.named++; }
+    }
+    for (const o of t.scene.objects) if (!o.remembered && o.x > 0 && o.x < reach && !near.some(q => fits(o, q))) count.invented++;
+  }
   private scoreReaction(t: Thought) {
     const w = this.world, s = this.run.stats, h = w.hazard;
-    if (s.visibleAt === null) { if (h.kind === 'person' && !h.vy) return; if (!w.visible(h)) return; s.visibleAt = t.t; }
+    if (s.visibleAt === null) { if (h.walks && !h.vy) return; if (!w.visible(h)) return; s.visibleAt = t.t; }
     if (s.seenAt === null) {
       const [x, y] = toLocal(t.pose, h.x, h.y);
       if (t.scene.objects.some(o => Math.abs(o.x - x) < (o.length + h.length) / 2 + 1 && Math.abs(o.y - y) < (o.width + h.width) / 2 + 0.6)) s.seenAt = t.t + this.setup.seeDelay / 1000;
