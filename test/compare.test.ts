@@ -14,7 +14,7 @@ describe('comparing setups', () => {
   it('leaves out streets the other setup did not drive', () => { expect(versus(list('111'), list('0')).better).toBe(1); });
   it('finds the middle', () => { expect([middle([3, 1, 2]), middle([1, 2, 3, 10]), middle([])]).toEqual([2, 2.5, null]); });
   it('sums up a drive, without a finishing time for a crash', async () => {
-    expect(resultOf(await drive('truck', setup('imitate')))).toMatchObject({ outcome: 'hit', time: null, seed: 1 });
+    expect(resultOf(await drive('truck', setup('sample', { seeing: [] })))).toMatchObject({ outcome: 'hit', time: null, seed: 1 });
     expect(resultOf(await drive('truck', setup('sample')))).toMatchObject({ outcome: 'finished', found: 1 });
   });
 });

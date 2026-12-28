@@ -3,7 +3,7 @@ import { CAR } from '../core/road';
 import { SCENARIOS, World } from '../core/world';
 import type { OwnModel, Run, RunConfig, Setup } from '../core/types';
 import { engine } from '../engine/client';
-import { networksFor } from '../core/sim';
+import { CARE, networksFor } from '../core/sim';
 import { SEEN } from '../view/colors';
 import type { Focus } from '../view/street';
 import { thoughtAt } from '../view/street';
@@ -122,7 +122,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
 }
 
 function Templates({ setup, scenario, onUse }: { setup: Setup; scenario: string; onUse(t: Template): void }) {
-  const [mine, setMine] = useState(myTemplates()), [name, setName] = useState('');
+  const [mine, setMine] = useState<Template[]>(() => myTemplates().map(t => ({ ...t, setup: { ...CARE, ...t.setup } }))), [name, setName] = useState('');
   const keep = (list: Template[]) => { setMyTemplates(list); setMine(list); };
   const add = (e: Event) => { e.preventDefault(); keep([...mine, { id: String(Date.now()), name: name.trim() || setupName(setup), about: '', scenario, setup: structuredClone(setup) }]); setName(''); };
   const line = (t: Template) => `${setupName(t.setup)}${changes(t.setup) && '. ' + changes(t.setup)}. On "${SCENARIOS.find(s => s.id === t.scenario)?.name}".`;

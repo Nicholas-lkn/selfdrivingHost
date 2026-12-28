@@ -6,6 +6,7 @@ import { download } from './download';
 import { runInPython } from '../python/client';
 import { NETWORKS } from '../core/networks';
 import type { FromEngine, Growth, ToEngine } from './protocol';
+import type { Care } from '../core/sim';
 import type { Options, Plan, Run, RunConfig, Setup } from '../core/types';
 
 type Listener = { begun(run: Run): void; grew(growth: Growth): void };
@@ -42,12 +43,12 @@ export class Engine {
   private call(m: any): Promise<any> { const call = ++this.calls; return new Promise((resolve, reject) => { this.pending.set(call, { resolve, reject }); this.send({ ...m, call }); }); }
   /** Run a whole drive at full speed without showing it. */
   async headless(config: RunConfig): Promise<Run> { return (await this.call({ type: 'headless', config })).recording; }
-  async explain(run: Run, index: number, change?: Options): Promise<Plan> {
+  async explain(run: Run, index: number, change?: Options, care?: Care): Promise<Plan> {
     // A run that is still growing gets a new key as it gets longer.
     const key = (this.keyOf.get(run)?.split('/')[0] ?? String(Math.random())) + '/' + run.thoughts.length;
     this.keyOf.set(run, key);
     const fresh = key !== this.loaded; this.loaded = key;
-    return (await this.call({ type: 'explain', key, recording: fresh ? run : undefined, index, change })).plan;
+    return (await this.call({ type: 'explain', key, recording: fresh ? run : undefined, index, change, care })).plan;
   }
 
   private networks = new Map<string, Promise<string>>(); private wasm: Promise<ArrayBuffer> | null = null; private given = false;

@@ -30,7 +30,7 @@ describe('scoring', () => {
     expect(s.seenAt! - s.visibleAt!).toBeCloseTo(0.2); expect(s.respondedAt! - s.visibleAt!).toBeGreaterThanOrEqual(0.3 - 1e-9);
   });
   it('a crash reports what was hit and how fast', async () => {
-    const r = await drive('truck', setup('imitate'));
+    const r = await drive('truck', setup('sample', { seeing: [] }));
     expect(r.hit).toBe('truck'); expect(r.stats.closest).toBe(0); expect(r.stats.hitSpeed).toBeGreaterThan(0);
   });
   it('scores recognition: perfect sight gets everything, lidar finds things but cannot name them', async () => {

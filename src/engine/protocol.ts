@@ -1,3 +1,4 @@
+import type { Care } from '../core/sim';
 import type { Job, Result } from '../core/own';
 import type { Options, Plan, Run, RunConfig, Setup, Stats, Thought, Tick } from '../core/types';
 
@@ -6,7 +7,7 @@ export type ToEngine =
   /** The simulation may run up to this moment, and no further. */
   | { type: 'until'; run: number; time: number }
   | { type: 'swap'; run: number; setup: Setup }
-  | { type: 'explain'; call: number; key: string; recording?: Run; index: number; change?: Options }
+  | { type: 'explain'; call: number; key: string; recording?: Run; index: number; change?: Options; care?: Care }
   | { type: 'headless'; call: number; config: RunConfig }
   | { type: 'network'; call: number; id: string; model: ArrayBuffer; wasm?: ArrayBuffer }
   | { type: 'python'; ask: number; result?: Result; error?: string };
