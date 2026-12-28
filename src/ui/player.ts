@@ -11,6 +11,8 @@ export class Player {
   time = 0; playing = false; live = false;
   /** Simulated seconds per real second lately. */
   rate = 1;
+  /** Milliseconds each network took lately on this computer. */
+  speeds: Record<string, number> = {};
   private last = 0; private listeners = new Set<() => void>();
   subscribe(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
   changed() { this.listeners.forEach(f => f()); }
@@ -24,7 +26,7 @@ export class Player {
     engine.start(config, {
       begun: run => { this.run = run; this.changed(); },
       grew: g => {
-        const run = this.run!;
+        const run = this.run!; this.speeds = g.speeds;
         run.ticks.push(...g.ticks); run.thoughts.push(...g.thoughts);
         Object.assign(run, { stats: g.stats, setups: g.setups, outcome: g.outcome, hit: g.hit, error: g.error });
         if (g.outcome || g.error) this.changed();

@@ -23,6 +23,7 @@ Positions are in metres from the car, x forward and y to the left.
 
 - `world.ts`: the scenarios, written as plain data
 - `seeing.ts`, `deciding.ts`: the models to choose from
+- `camera-models.ts`, `pixels.ts`: networks on the camera picture, and turning pixels into metres
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
 
@@ -38,10 +39,25 @@ Needs Node 22 or newer.
 ```sh
 npm install
 npm run dev          # open the address it prints
-npm run build        # one self-contained page in dist/index.html
+npm run build        # a static site in dist/, for any web server
 npm test             # all tests
 npm run typecheck
 npm run bench        # every decider on every scenario; add "-- lidar 5" for lidar, five seeds
 ```
+
+## The networks
+
+| File in `public/models` | What it finds | Source | Licence |
+| --- | --- | --- | --- |
+| `yolov10n.onnx` | cars, trucks, people | [THU-MIG/yolov10](https://github.com/THU-MIG/yolov10) | AGPL-3.0 |
+| `twinlitenet.onnx` | lanes, free road | [TwinLiteNet](https://github.com/chequanghuy/TwinLiteNet), converted to ONNX | MIT |
+
+AGPL-3.0 asks you to share the source of a site that uses it with the people who visit it.
+Settle that before making this public.
+
+They run with ONNX Runtime Web, on the graphics card through WebGPU when the browser has it.
+On the processor alone a drive plays many times slower than real time. The car's camera
+picture is drawn in code (`src/view/lifelike.ts`), because these networks were trained on
+photos and miss vehicles drawn as plain boxes.
 
 What comes next is in [docs/roadmap.md](docs/roadmap.md).

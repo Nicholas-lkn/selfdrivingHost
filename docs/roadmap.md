@@ -18,5 +18,5 @@ Not planned: weather, night, hills, accounts, and training a model inside the si
 - "Copy the average" and "Diffusion" work from example drives made up on the spot. They
   show how those methods behave, but no network has been trained.
 - "Lidar clusters" finds that something is there, not what it is.
-- Before publishing with downloaded networks, check their licences: YOLOv10 is AGPL-3.0
-  and the SegFormer weights are for non-commercial use.
+- YOLOv10 is AGPL-3.0. Check what that asks for before making the site public.
+- The camera looks forward only, so cars coming from behind need lidar.

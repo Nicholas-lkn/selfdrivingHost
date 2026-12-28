@@ -1,6 +1,8 @@
 /* The page's side of the engine. */
 import EngineWorker from './worker?worker&inline';
 import { createHost } from './host';
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+import { NETWORKS } from '../core/networks';
 import type { FromEngine, Growth, ToEngine } from './protocol';
 import type { Options, Plan, Run, RunConfig, Setup } from '../core/types';
 
@@ -43,5 +45,32 @@ export class Engine {
     const fresh = key !== this.loaded; this.loaded = key;
     return (await this.call({ type: 'explain', key, recording: fresh ? run : undefined, index, change })).plan;
   }
+
+  private networks = new Map<string, Promise<string>>(); private wasm: Promise<ArrayBuffer> | null = null; private given = false;
+  /** Download a network and get it ready. Says whether it runs on the graphics card or the processor. */
+  network(id: string, progress: (share: number) => void): Promise<string> {
+    const known = this.networks.get(id);
+    if (known) return known;
+    const { file, megabytes } = NETWORKS.find(n => n.id === id)!, first = !this.wasm, total = (megabytes + (first ? 28.7 : 0)) * 1e6;
+    let got = 0; const count = (n: number) => progress(Math.min(1, (got += n) / total));
+    const job = (async () => {
+      this.wasm ??= download(wasmUrl, count);
+      const [model, wasm] = await Promise.all([download(new URL('models/' + file, document.baseURI).href, count), this.wasm]);
+      return (await this.call({ type: 'network', id, model, wasm: this.given ? undefined : (this.given = true, wasm) })).on;
+    })();
+    this.networks.set(id, job);
+    job.catch(() => { this.networks.delete(id); if (!this.given) this.wasm = null; });
+    return job;
+  }
+}
+async function download(url: string, count: (bytes: number) => void): Promise<ArrayBuffer> {
+  const r = await fetch(url).catch(() => null);
+  if (!r?.ok || !r.body) throw new Error('The network could not be downloaded. Check the connection and try again.');
+  const parts: Uint8Array[] = [], reader = r.body.getReader();
+  let size = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length; count(value.length); }
+  const all = new Uint8Array(size); let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  return all.buffer;
 }
 export const engine = new Engine();

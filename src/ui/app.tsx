@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SCENARIOS } from '../core/world';
 import type { Run, Setup } from '../core/types';
+import { engine } from '../engine/client';
+import { networksFor } from '../core/sim';
 import type { Focus } from '../view/street';
 import { thoughtAt } from '../view/street';
 import { Explain } from './explain';
@@ -20,9 +22,21 @@ export interface Place { page: Page; scenario: string; seed: number; setup: Setu
 export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place): void }) {
   const [page, setPage] = useState<Page>(from.page ?? 'Workspace'), [scenario, setScenario] = useState(from.scenario ?? 'truck'), [seed, setSeed] = useState(from.seed ?? 1), [setup, setSetup] = useState<Setup>(from.setup ?? START);
   onPlace({ page, scenario, seed, setup });
-  const [explaining, setExplaining] = useState<number | null>(null), [focus, setFocus] = useState<Focus | null>(null), [note, setNote] = useState('');
-  const p = usePlayer(), waiting = useRef(0);
-  const drive = (more: { scenario?: string; seed?: number; setup?: Setup } = {}) => { clearTimeout(waiting.current); setExplaining(null); setNote(''); player.start({ scenario, seed, setup, ...more }); };
+  const [explaining, setExplaining] = useState<number | null>(null), [focus, setFocus] = useState<Focus | null>(null), [note, setNote] = useState(''), [loading, setLoading] = useState('');
+  const p = usePlayer(), waiting = useRef(0), latest = useRef(0);
+  /** Download whatever the setup needs, then carry on, unless something newer was asked for meanwhile. */
+  const ready = async (s: Setup, then: () => void) => {
+    const me = ++latest.current, need = networksFor(s);
+    if (need.length) {
+      const share = need.map(() => 0), tell = () => { if (me === latest.current) setLoading(`Getting the network ready. ${Math.round((100 * share.reduce((a, b) => a + b, 0)) / need.length)}% downloaded.`); };
+      const slow = setTimeout(tell, 150);
+      try { await Promise.all(need.map((id, i) => engine.network(id, v => { share[i] = v; tell(); }).then(() => { share[i] = 1; }))); }
+      catch (e) { clearTimeout(slow); if (me === latest.current) setLoading(e instanceof Error ? e.message : String(e)); return; }
+      clearTimeout(slow);
+    }
+    if (me === latest.current) { setLoading(''); then(); }
+  };
+  const drive = (more: { scenario?: string; seed?: number; setup?: Setup } = {}) => { clearTimeout(waiting.current); setExplaining(null); setNote(''); const config = { scenario, seed, setup, ...more }; void ready(config.setup, () => player.start(config)); };
   useEffect(() => { drive(); }, []);
   const go = (to: Page) => { setPage(to); if (to !== 'Workspace' && player.playing) player.toggle(); };
 
@@ -30,7 +44,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
     setSetup(next); setNote('');
     // Sliders fire quickly, so wait for them to settle. A finished run starts over with the new setup.
     clearTimeout(waiting.current);
-    waiting.current = window.setTimeout(() => { if (!player.swap(next)) drive({ setup: next }); }, 180);
+    waiting.current = window.setTimeout(() => ready(next, () => { if (!player.swap(next)) drive({ setup: next }); }), 180);
   };
   const pickStreet = (id: string) => { setScenario(id); if (page !== 'Saved runs') drive({ scenario: id }); };
   const use = (t: Template) => { const s = structuredClone(t.setup), to = t.scenario ?? scenario; setSetup(s); setScenario(to); setPage('Workspace'); drive({ setup: s, scenario: to }); };
@@ -61,7 +75,7 @@ export function App({ from, onPlace }: { from: Partial<Place>; onPlace(p: Place)
           <p class="small" role="status">{note || `${SCENARIOS.find(s => s.id === scenario)!.about} Street number ${seed}. The same number and setup always drive the same way.`}</p>
         </>}
       </div>
-      <aside>{explaining !== null && p.run ? <Explain key={explaining} run={p.run} index={explaining} onFocus={setFocus} onClose={() => setExplaining(null)} /> : <Panels setup={setup} onChange={change} />}</aside>
+      <aside>{explaining !== null && p.run ? <Explain key={explaining} run={p.run} index={explaining} onFocus={setFocus} onClose={() => setExplaining(null)} /> : <Panels setup={setup} loading={loading} onChange={change} />}</aside>
     </main>
     {page === 'Templates' && <Templates setup={setup} scenario={scenario} onUse={use} />}
     {page === 'Saved runs' && <Runs scenario={scenario} active onOpen={open} />}
