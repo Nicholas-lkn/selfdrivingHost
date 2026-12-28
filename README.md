@@ -34,7 +34,8 @@ Positions are in metres from the car, x forward and y to the left.
 
 `src/python` runs that Python (Pyodide) in its own worker, so a loop that never ends can be
 stopped. `lab.py` holds the helpers people import. `src/engine` runs simulations in a Web Worker. `src/view` draws a recording with three.js.
-`src/ui` is the page around it, in Preact.
+`src/ui` is the page around it, in Preact. "See the code" shows the files in `src/core` as they
+are, so only the short steps in `src/ui/source.ts` need care when a model changes.
 
 One seed controls all chance, so the same seed and setup always drive the same way.
 
