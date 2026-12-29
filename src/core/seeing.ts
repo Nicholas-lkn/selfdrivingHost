@@ -1,5 +1,6 @@
 /* The list of seeing models, plus the shared steps after any seeing model. */
 import { CAMERA_MODELS } from './camera-models';
+import { PILOT_SEES } from './end-to-end';
 import { toLocal, toWorld, lerp } from './math';
 import { option } from './option';
 import { blockedPatches } from './pixels';
@@ -26,6 +27,7 @@ export const SEEING: SeeingModel[] = [
     },
   },
   ...CAMERA_MODELS,
+  PILOT_SEES,
 ];
 
 /** Group a sweep of points into boxes: split where neighbours are far apart, then fit each group. */
@@ -76,7 +78,8 @@ export function merge(parts: Partial<Scene>[], fill = true): Scene {
     const named = objects.some(q => q.x + q.length / 2 > o.x - 3 && q.x - q.length / 2 < o.x + 3 && Math.abs(q.y - o.y) < (q.width + o.width) / 2 + 0.3);
     if (!named) objects.push(o);
   }
-  return { objects, lanes, free_road };
+  const plans = parts.find(p => p.plans)?.plans;
+  return { objects, lanes, free_road, ...(plans && { plans }) };
 }
 
 /** Follows objects from frame to frame with one Kalman filter per axis. This is where speeds come from. */

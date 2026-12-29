@@ -25,6 +25,7 @@ Positions are in metres from the car, x forward and y to the left.
 - `seeing.ts`, `deciding.ts`: the models to choose from
 - `imagine.ts`: drives a path in mind, with the same steering and brakes as the real car
 - `brake.ts`: the emergency brake, a last check on every plan
+- `end-to-end.ts`: one network that fills both the seeing and the deciding slot
 - `camera-models.ts`, `pixels.ts`: networks on the camera picture, and turning pixels into metres
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
@@ -59,13 +60,14 @@ npm run pictures     # labelled pictures for training
 | --- | --- | --- | --- |
 | `yolov10n.onnx` | cars, trucks, people | [THU-MIG/yolov10](https://github.com/THU-MIG/yolov10) | AGPL-3.0 |
 | `twinlitenet.onnx` | lanes, free road | [TwinLiteNet](https://github.com/chequanghuy/TwinLiteNet), converted to ONNX | MIT |
+| `endtoend.onnx` | paths, straight from the picture | trained for this site, see `docs/end-to-end.md` | same as this repository |
 
 AGPL-3.0 asks you to share the source of a site that uses it with the people who visit it.
 Settle that before making this public.
 
 They run with ONNX Runtime Web, on the graphics card through WebGPU when the browser has it.
 On the processor alone a drive plays many times slower than real time. The car's camera
-picture is drawn in code (`src/view/lifelike.ts`), because these networks were trained on
+picture is drawn in code (`src/view/lifelike.ts`), because the first two were trained on
 photos and miss vehicles drawn as plain boxes.
 
 ## Your own models

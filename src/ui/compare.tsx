@@ -2,6 +2,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { middle, resultOf, versus } from '../core/compare';
 import type { Result } from '../core/compare';
+import { decideWith, END_TO_END } from '../core/end-to-end';
 import { DECIDING } from '../core/deciding';
 import { SEEING } from '../core/seeing';
 import { decidingModel, seeingModel } from '../core/sim';
@@ -14,6 +15,8 @@ import { BUILT_IN } from './templates';
 import { changes, setupName } from './words';
 
 const MOST = 6;
+/** What sees when a setup leaves end-to-end. */
+const BEFORE = { seeing: ['yolo', 'twin'], deciding: 'sample' };
 interface Row { setup: Setup; results: Result[]; error: string }
 interface Kept { rows: Row[]; streets: number; everywhere: boolean; done: { scenario: string; streets: number; everywhere: boolean } | null }
 // Kept while someone looks at another page.
@@ -29,7 +32,7 @@ const MEASURES: { name: string; unit: string; digits: number; good: string; of(r
 let helpers: Engine[] = [];
 
 export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; scenario: string; prepare(s: Setup): Promise<void>; onWatch(c: RunConfig): void }) {
-  const [state, set] = useState<Kept>(() => (kept ??= { rows: [setup, ...['rules', 'sample'].filter(d => d !== setup.deciding).map(d => withOwn({ ...setup, deciding: d }))].map(s => ({ setup: s, results: [], error: '' })), streets: 10, everywhere: false, done: null }));
+  const [state, set] = useState<Kept>(() => (kept ??= { rows: [setup, ...['rules', 'sample'].filter(d => d !== setup.deciding).map(d => withOwn(decideWith(setup, d, BEFORE)))].map(s => ({ setup: s, results: [], error: '' })), streets: 10, everywhere: false, done: null }));
   const [count, setCount] = useState<{ at: number; of: number } | null>(null), [note, setNote] = useState(''), [over, setOver] = useState(''), job = useRef(0);
   const keep = (next: Partial<Kept>) => { kept = { ...kept!, ...next }; set(kept); };
   const { rows, streets, everywhere, done } = state, busy = count !== null;
@@ -37,8 +40,8 @@ export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; s
 
   const own = myModels(), choices: { group: string; items: { name: string; setup: Setup }[] }[] = [
     { group: 'From the workspace', items: [{ name: 'What the workspace has now', setup }] },
-    { group: 'Workspace seeing, another way of deciding', items: [...DECIDING, ...own.filter(m => m.kind === 'deciding')].filter(m => m.id !== setup.deciding).map(m => ({ name: m.name, setup: { ...setup, deciding: m.id } })) },
-    { group: 'Workspace deciding, another way of seeing', items: [...SEEING, ...own.filter(m => m.kind === 'seeing')].filter(m => setup.seeing.join() !== m.id).map(m => ({ name: m.name, setup: { ...setup, seeing: [m.id] } })) },
+    { group: 'Workspace seeing, another way of deciding', items: [...DECIDING, ...own.filter(m => m.kind === 'deciding')].filter(m => m.id !== setup.deciding).map(m => ({ name: m.name, setup: decideWith(setup, m.id, BEFORE) })) },
+    { group: 'Workspace deciding, another way of seeing', items: [...SEEING, ...own.filter(m => m.kind === 'seeing')].filter(m => setup.seeing.join() !== m.id && m.id !== END_TO_END && setup.deciding !== END_TO_END).map(m => ({ name: m.name, setup: { ...setup, seeing: [m.id] } })) },
     { group: 'Templates', items: [...BUILT_IN, ...myTemplates()].map(t => ({ name: t.name, setup: t.setup })) },
   ];
   const all = choices.flatMap(c => c.items);
@@ -82,12 +85,12 @@ export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; s
       <ul class="contenders">{rows.map((r, i) => <li key={i}><div><b class="bright">{setupName(r.setup)}</b><small>{changes(r.setup) || 'Default settings'}</small></div><button type="button" class="btn" disabled={busy} aria-label={`Remove ${setupName(r.setup)}`} onClick={() => keep({ rows: rows.filter(q => q !== r) })}>Remove</button></li>)}</ul>
       <div class="row">
         <label class="hide" for="add-setup">Add a setup</label>
-        <select id="add-setup" class="dark" disabled={busy || rows.length >= MOST} onChange={e => { const c = all[+e.currentTarget.value]; if (e.currentTarget.value && c) add(c.setup); e.currentTarget.value = ''; }}>
+        <select id="add-setup" disabled={busy || rows.length >= MOST} onChange={e => { const c = all[+e.currentTarget.value]; if (e.currentTarget.value && c) add(c.setup); e.currentTarget.value = ''; }}>
           <option value="">{rows.length >= MOST ? `${MOST} is the most at once` : 'Add a setup'}</option>
           {choices.map(c => <optgroup key={c.group} label={c.group}>{c.items.map(x => <option key={x.name} value={all.indexOf(x)}>{x.name}</option>)}</optgroup>)}
         </select>
-        <label for="where">On</label><select id="where" class="dark" disabled={busy} value={everywhere ? 'all' : 'one'} onChange={e => keep({ everywhere: e.currentTarget.value === 'all' })}><option value="one">{SCENARIOS.find(s => s.id === scenario)!.name}</option><option value="all">Every scenario</option></select>
-        <label for="streets">Streets each</label><select id="streets" class="dark" disabled={busy} value={streets} onChange={e => keep({ streets: +e.currentTarget.value })}>{[5, 10, 20, 40].map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <label for="where">On</label><select id="where" disabled={busy} value={everywhere ? 'all' : 'one'} onChange={e => keep({ everywhere: e.currentTarget.value === 'all' })}><option value="one">{SCENARIOS.find(s => s.id === scenario)!.name}</option><option value="all">Every scenario</option></select>
+        <label for="streets">Streets each</label><select id="streets" disabled={busy} value={streets} onChange={e => keep({ streets: +e.currentTarget.value })}>{[5, 10, 20, 40].map(n => <option key={n} value={n}>{n}</option>)}</select>
         {busy ? <button type="button" class="btn" onClick={stop}>Stop</button> : <button type="button" class="btn solid" disabled={!rows.length} onClick={start}>Drive them all</button>}
         {busy && <progress aria-label="Drives done" value={count.at} max={count.of} />}
         <span role="status">{busy ? `${count.at} of ${count.of} drives` : note}</span>
