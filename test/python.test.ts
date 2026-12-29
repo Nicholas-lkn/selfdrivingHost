@@ -43,7 +43,7 @@ describe('Python models', () => {
   });
   it('slides sideways like the built-in planners', async () => {
     const r = await python({ type: 'run', kind: 'deciding', code: decider('return slide_to(car, 3.5, 16), 8'), seed: 1, options: {}, input: { seen: { objects: [], lanes: [], free_road: null }, car: { speed: 8, road_y: 0.4, road_heading: 0 } } } as Job);
-    r.answer.path.forEach(([x, y]: number[], i: number) => { const p = slideTo({ x: 0, y: 0.4, heading: 0, speed: 8 }, 3.5, 16)[i]; expect(x).toBeCloseTo(p[0]); expect(y + 0.4).toBeCloseTo(p[1]); });
+    r.answer.path.forEach(([x, y]: number[], i: number) => { const p = slideTo({ x: 0, y: 0.4, heading: 0, speed: 8, steer: 0 }, 3.5, 16)[i]; expect(x).toBeCloseTo(p[0]); expect(y + 0.4).toBeCloseTo(p[1]); });
   });
   it.each([
     ['a crash in the code', 'return nothing, 8', /line 3: NameError.*nothing/],

@@ -23,6 +23,8 @@ Positions are in metres from the car, x forward and y to the left.
 
 - `world.ts`: the scenarios, written as plain data
 - `seeing.ts`, `deciding.ts`: the models to choose from
+- `imagine.ts`: drives a path in mind, with the same steering and brakes as the real car
+- `brake.ts`: the emergency brake, a last check on every plan
 - `camera-models.ts`, `pixels.ts`: networks on the camera picture, and turning pixels into metres
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step

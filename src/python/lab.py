@@ -11,8 +11,10 @@ _shown, _said = [], [""]
 
 
 class Thing:
-    """Something on or beside the road. x and y are its middle."""
-    def __init__(self, kind="unknown", x=0.0, y=0.0, length=1.0, width=1.0, heading=0.0, vx=0.0, vy=0.0, confidence=1.0, **more):
+    """Something on or beside the road. x and y are its middle.
+    When deciding, length and width already include `margin` metres of extra space on every side."""
+    def __init__(self, kind="unknown", x=0.0, y=0.0, length=1.0, width=1.0, heading=0.0, vx=0.0, vy=0.0, confidence=1.0, margin=0.0, **more):
+        self.margin = margin
         self.kind, self.x, self.y, self.length, self.width = kind, x, y, length, width
         self.heading, self.vx, self.vy, self.confidence = heading, vx, vy, confidence
     def __repr__(self):

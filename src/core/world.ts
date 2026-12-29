@@ -1,5 +1,5 @@
 /* Scenarios are plain data. The world moves actors by their behaviour and nothing else. */
-import { CAR, ROAD } from './road';
+import { CAR, ROAD, clearance } from './road';
 import { clamp, makeRng, toLocal, mixSeed } from './math';
 import type { Actor, Car, Grid, Kind, Lane, Point, Scene } from './types';
 
@@ -73,6 +73,9 @@ export class World {
         const arrived = (o.walks.until - o.y) * o.walks.way <= 0;
         if (!o.vy && e.x > o.walks.when && !arrived) o.vy = o.walks.speed * o.walks.way;
         if (arrived) o.vy = 0;
+        // Nobody walks into a car that has stopped. They go around its nearer end.
+        const blocked = !!o.vy && e.speed < 0.5 && clearance(e.x, e.y, e.heading, [{ kind: o.kind, x: o.x, y: o.y + o.walks.way * 0.3, len: o.length, wid: o.width, vx: 0, vy: 0 }]) < 0.15;
+        o.vx = blocked ? o.walks.speed * (o.x < e.x ? -1 : 1) : 0;
       }
       if (o.drives) {
         let want = o.drives;
@@ -81,7 +84,7 @@ export class World {
         for (const q of this.actors) if (q !== o && q.drives && q.x > o.x && Math.abs(q.y - o.y) < 1) want = Math.min(want, q.vx + Math.max(0, q.x - o.x - o.length - 4) * 0.6);
         o.vx = Math.max(0, o.vx + clamp((want - o.vx) * 2, -4, 2) * dt);
       }
-      o.x += o.vx * dt; o.y += o.vy * dt;
+      o.x += o.vx * dt; if (!o.walks || !o.vx) o.y += o.vy * dt;
     }
     this.time += dt;
   }

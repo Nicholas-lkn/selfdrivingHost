@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { toWorld } from '../core/math';
 import type { Car, Kind, Plan, Point, Run, Stage, Thought } from '../core/types';
+import { careOf } from '../core/sim';
+import { ROAD } from '../core/road';
 import { FREE, LANE, LIME, SEEN } from './colors';
 import { actorModel, egoModel, finishModel, streetModel } from './models';
-import { Boxes, Ribbons } from './overlay';
+import { Boxes, outline, Ribbons } from './overlay';
 
 const HEIGHT: Record<Kind, number> = { car: 1.5, truck: 3.3, van: 2.3, person: 1.8, cyclist: 1.75, barrier: 1.1, cargo: 1.15, unknown: 1.5 };
 const OURS = 1, THEIRS = 2;     // layers: only in the main view, only in the car's view
@@ -37,7 +39,7 @@ export class StreetView {
   private ego = egoModel();
   private actors: { model: THREE.Object3D; slot: number; walks: boolean }[] = [];
   private stage = new THREE.Group();
-  private paths = new Ribbons(); private lanes = new Ribbons(2000); private boxes = new Boxes();
+  private paths = new Ribbons(); private lanes = new Ribbons(2000); private boxes = new Boxes(); private margins = new Ribbons();
   private free: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private freeKey = '';
   private run: Run | null = null; private drawn: unknown = null; private look = new THREE.Vector3(); private side = 0;
@@ -55,8 +57,8 @@ export class StreetView {
     this.eye.layers.enable(OURS); this.hood.layers.enable(THEIRS);
     this.free = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
     this.free.visible = false; this.free.renderOrder = 1;
-    this.scene.add(sky, this.sun, this.sun.target, streetModel(), this.stage, this.ego, this.paths.mesh, this.lanes.mesh, this.boxes.edges, this.boxes.faces, this.free);
-    this.ego.traverse(o => o.layers.set(OURS)); this.paths.mesh.layers.set(OURS); this.boxes.faces.layers.set(THEIRS);
+    this.scene.add(sky, this.sun, this.sun.target, streetModel(), this.stage, this.ego, this.paths.mesh, this.lanes.mesh, this.margins.mesh, this.boxes.edges, this.boxes.faces, this.free);
+    this.ego.traverse(o => o.layers.set(OURS)); this.paths.mesh.layers.set(OURS); this.margins.mesh.layers.set(OURS); this.margins.mesh.renderOrder = 1.5; this.boxes.faces.layers.set(THEIRS);
     for (const l of [sky, this.sun]) l.layers.enableAll();
   }
 
@@ -164,9 +166,18 @@ export class StreetView {
     return scene.objects.map(o => { const [x, y] = toWorld(pose, o.x + o.vx * ago, o.y + o.vy * ago); return { o, x, y, heading: pose.heading + o.heading }; });
   }
   private drawSeen(thought: Thought | undefined, t: number) {
-    this.boxes.clear();
-    if (thought) for (const { o, x, y, heading } of this.placed(thought, t)) if (o.x > -12 && o.x < 55) this.boxes.add(x, y, heading, o.length, o.width, HEIGHT[o.kind], SEEN[o.kind], o.remembered ? 0.035 : 0.075);
-    this.boxes.done();
+    this.boxes.clear(); this.margins.clear();
+    const margin = thought ? careOf(this.run!.setups[thought.setup].setup).margin : 0;
+    if (thought) for (const { o, x, y, heading } of this.placed(thought, t)) if (o.x > -12 && o.x < 55) {
+      this.boxes.add(x, y, heading, o.length, o.width, HEIGHT[o.kind], SEEN[o.kind], o.remembered ? 0.035 : 0.075);
+      // The space it wants to keep, as a rim on the ground with round corners.
+      if (margin && Math.abs(y) < ROAD.half + 2.5) {
+        const around = (d: number) => outline(o.length / 2, o.width / 2, d).map(p => toWorld({ x, y, heading }, p[0], p[1]));
+        this.margins.add(around(margin / 2), margin, 0.032, SEEN[o.kind], 0.5);
+        this.margins.add(around(margin), 0.14, 0.034, SEEN[o.kind], 0.95);
+      }
+    }
+    this.boxes.done(); this.margins.done();
   }
   private drawLabels(thought: Thought | undefined, t: number, w: number, h: number) {
     const v = new THREE.Vector3();

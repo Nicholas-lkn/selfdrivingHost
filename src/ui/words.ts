@@ -1,5 +1,5 @@
 /* Turning numbers and setups into short text. */
-import { decidingModel, optionsFor, seeingModel } from '../core/sim';
+import { CARE, careOf, decidingModel, optionsFor, seeingModel } from '../core/sim';
 import { SCENARIOS } from '../core/world';
 import type { Run, Setup } from '../core/types';
 
@@ -9,6 +9,9 @@ export const show = (v: number, step = 0.1) => v.toFixed(step >= 1 ? 0 : step >=
 export function changes(s: Setup) {
   const out: string[] = [];
   for (const m of [...s.seeing.map(id => seeingModel(id, s)), decidingModel(s.deciding, s)]) if (m) { const now = optionsFor(m, s); for (const o of m.options) if (now[o.key] !== o.value) out.push(`${o.label} ${show(now[o.key], o.step)}${o.unit && ' ' + o.unit}`); }
+  const care = careOf(s);
+  if (care.margin !== CARE.margin) out.push(care.margin ? `${show(care.margin)} m of space` : 'no extra space');
+  if (care.brake !== CARE.brake) out.push('no emergency brake');
   if (s.seeDelay) out.push(`${s.seeDelay} ms to see`);
   if (s.decideDelay) out.push(`${s.decideDelay} ms to decide`);
   return out.join(', ');

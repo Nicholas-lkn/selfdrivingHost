@@ -38,6 +38,8 @@ export interface SeenObject {
   remembered?: boolean;
   /** How far off the position may be, in metres: [along, across]. Left out when it is precise. */
   spread?: [number, number];
+  /** Space added on every side before deciding, already counted in length and width. */
+  margin?: number;
 }
 /** What a camera model marked in the picture itself, for showing. */
 export interface Marks { boxes?: Box[]; free?: Uint8Array; paint?: Uint8Array }
@@ -56,6 +58,8 @@ export interface Plan {
   explored?: Point[][];
   stages?: Stage[];
   reason?: string;
+  /** The emergency brake overruled the speed. */
+  braked?: boolean;
 }
 export interface Candidate { path: Point[]; speed: number; weight: number }
 export interface Stage { text: string; candidates: Candidate[]; path?: Point[]; band?: number; explored?: Point[][] }
@@ -94,6 +98,10 @@ export interface Setup {
   /** Simulated milliseconds each half takes before its answer counts. */
   seeDelay: number;
   decideDelay: number;
+  /** Metres of space to keep around everything seen. Runs from before this existed leave it out. */
+  margin?: number;
+  /** Check every plan against what was seen, and brake when it would hit something. */
+  brake?: boolean;
   /** The Python behind any own models in use, so a saved run keeps the code it drove with. */
   own?: Record<string, OwnModel>;
 }

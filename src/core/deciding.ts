@@ -1,6 +1,7 @@
 /* The built-in ways of deciding. Each works on a road-aligned view of what was seen
    and hands back a plan in the car's own frame. */
-import { boxGap, CAR, hermite, imagine, onRoad, POINTS, ROAD, roadView, side, slideTo, slopeOf, SPACING, throughKnots, yAt } from './road';
+import { CAR, clearance, hermite, onRoad, POINTS, ROAD, roadView, side, slideTo, slopeOf, SPACING, throughKnots, yAt } from './road';
+import { imagine } from './imagine';
 import type { RoadObject, RoadView, Side } from './road';
 import { clamp, lerp } from './math';
 import { option } from './option';
@@ -29,6 +30,9 @@ function softmin(costs: number[], temperature: number) {
 }
 const reweigh = (list: Candidate[], w: (c: Candidate, i: number) => number) => list.map((c, i) => ({ path: c.path, speed: c.speed, weight: w(c, i) }));
 
+/** The same things with only a sliver of margin, for when the full one leaves no way through. */
+const squeeze = (obs: RoadObject[]) => obs.map(o => { const m = o.margin ?? 0, cut = Math.max(0, m - 0.1); return { ...o, len: o.len - 2 * cut, wid: o.wid - 2 * cut, margin: m - cut }; });
+
 /* ---------- 1. If-then rules ---------- */
 const LANE: Record<string, string> = { '3.5': 'Left lane', '0': 'Middle lane', '-3.5': 'Right lane' };
 const rules: Planner = ({ ego, obs }, opt, mem) => {
@@ -47,18 +51,18 @@ const rules: Planner = ({ ego, obs }, opt, mem) => {
     if (!opt.allow) return 'lane changes are off';
     if (lead(y).gap < (lead(y).speed < 4 ? opt.look + 5 : L + 4)) return 'blocked ahead';
     for (const o of obs) if (inLane(o, y) && o.x < ego.x + 5 && ego.x - o.x - (o.len + CAR.length) / 2 < (o.vx > 1 ? 4 + Math.max(0, o.vx - ego.speed + 1) * 3 : 0.3)) return 'car alongside or behind';
-    return imagine(slideTo(ego, y, L), ego.speed, Math.max(ego.speed, 3), obs, 2.6).clearance < 0.15 ? 'too tight to turn' : '';
+    return imagine(slideTo(ego, y, L), ego, Math.max(ego.speed, 3), obs, 2.6).clearance < 0.15 ? 'too tight to turn' : '';
   };
   const checks = ROAD.lanes.map(y => ({ y, why: problem(y) })), settled = Math.abs(ego.y - mem.target) < 0.7, here = checks.find(c => c.y === mem.target)!;
   if (settled && here.why) { const go = checks.find(c => c.y !== mem.target && !c.why); if (go) mem.target = go.y; }
   else if (settled && mem.target !== 0 && !checks[1].why && lead(0).gap > 40) mem.target = 0;
   // Brake for whatever is ahead in the lane it is in, and in the lane it is heading for.
   const a = lead(mem.target), b = settled ? a : lead(ego.y), path = slideTo(ego, mem.target, L);
-  const safe = settled || imagine(path, ego.speed, ego.speed, obs, 2.6).hitTime > 9, block = a.gap < b.gap || safe ? a : b;
+  const safe = settled || imagine(path, ego, ego.speed, obs, 2.6).hitTime > 9, block = a.gap < b.gap || safe ? a : b;
   const speed = Math.min(ROAD.cruise, Math.max(0, block.speed) + Math.sqrt(2 * 2.2 * Math.max(0, block.gap - 14)));
   let crawl = !settled && safe ? Math.max(speed, 3) : speed;
   // Someone on foot in our way or walking into it: stop short of them, whatever lane we want.
-  const walker = obs.find(o => o.wid < 1.2 && o.vx < 1.5 && o.x > ego.x && o.x - ego.x < 32 && (Math.abs(o.y - ego.y) < 2.4 || (Math.abs(o.vy) > 0.3 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 0)));
+  const walker = obs.find(o => o.wid - 2 * (o.margin ?? 0) < 1.2 && o.vx < 1.5 && o.x > ego.x && o.x - ego.x < 32 && (Math.abs(o.y - ego.y) < 2.4 || (Math.abs(o.vy) > 0.3 && Math.abs(o.y + o.vy * 0.8 - ego.y) < 3.2 && (o.y - ego.y) * o.vy < 0)));
   if (walker) crawl = Math.min(crawl, Math.sqrt(2 * 3 * Math.max(0, walker.x - ego.x - CAR.length / 2 - 4)));
   const candidates = checks.map(c => ({ path: slideTo(ego, c.y, L), speed: c.y === mem.target ? crawl : ROAD.cruise, weight: c.y === mem.target ? 1 : 0 }));
   const name = LANE[String(mem.target)], changing = Math.abs(ego.y - mem.target) >= 0.7;
@@ -77,9 +81,9 @@ const rules: Planner = ({ ego, obs }, opt, mem) => {
 const sample: Planner = ({ ego, obs }, opt, mem) => {
   const list: (Candidate & { y: number; cost: number; crash: boolean })[] = [];
   for (const L of [Math.max(9, ego.speed * 1.5), Math.max(14, ego.speed * 2.9)]) for (let y = -3.9; y < 4; y += 0.65) for (const speed of [ROAD.cruise, 5, 2.5, 0]) {
-    const path = slideTo(ego, y, L), r = imagine(path, ego.speed, speed, obs), crash = r.hitTime < 9;
+    const path = slideTo(ego, y, L), r = imagine(path, ego, speed, obs), crash = r.hitTime < 9;
     const cost = opt.safety * 2.2 * r.closeness + (opt.progress * 2.5 * Math.max(0, 35 - r.travelled)) / 35 + opt.comfort * (r.bend * 0.12 + ((y - ego.y) ** 2 / L) * 0.1)
-      + (opt.lane * Math.abs(y)) / 9 + (crash ? 60 + 40 / (1 + r.hitTime) : 0) + 20 * r.offRoad + (mem.y === undefined ? 0 : 0.12 * Math.abs(y - mem.y));
+      + (opt.lane * Math.abs(y)) / 9 + (crash ? 60 + 40 / (1 + r.hitTime) : 0) + (r.tight && 4 + 10 * r.tight) + 20 * r.offRoad + (mem.y === undefined ? 0 : 0.12 * Math.abs(y - mem.y));
     list.push({ path, speed, y, cost, crash, weight: 0 });
   }
   softmin(list.map(c => c.cost), 0.6).forEach((w, i) => (list[i].weight = w));
@@ -101,9 +105,10 @@ const sample: Planner = ({ ego, obs }, opt, mem) => {
 };
 
 /* ---------- 3. Grid search ---------- */
-const astar: Planner = ({ ego, obs }, opt) => {
+const astar: Planner = (input, opt, mem) => {
+  const { ego, obs } = input;
   const NX = POINTS, NY = 17, dy = 0.5, X = (i: number) => ego.x + i * SPACING, Y = (j: number) => (j - 8) * dy, key = (i: number, j: number) => i * NY + j;
-  const gap = (x: number, y: number) => { let m = 9; for (const o of obs) for (const k of CAR.circles) m = Math.min(m, boxGap(x + k, y, o, 0) - CAR.radius); return m; };
+  const gap = (x: number, y: number, real = false) => clearance(x, y, 0, obs, 0, real);
   const j0 = clamp(Math.round(ego.y / dy) + 8, 0, NY - 1), size = (NX + 1) * NY;
   const g = new Float64Array(size).fill(1e9), from = new Int16Array(size).fill(-1), done = new Uint8Array(size), open: [number, number, number][] = [[0, 0, j0]], explored: Point[][] = [];
   let end: [number, number] | null = null, far: [number, number] = [0, j0], farG = 0;
@@ -119,10 +124,15 @@ const astar: Planner = ({ ego, obs }, opt) => {
     for (let d = -2; d <= 2; d++) {
       const nj = j + d; if (nj < 0 || nj >= NY) continue;
       const y = Y(nj), c = Math.min(gap(X(i + 1), y), gap((X(i) + X(i + 1)) / 2, (y + Y(j)) / 2));
-      if (c < (i < 2 ? 0.02 : opt.margin)) continue;
-      const cost = g[me] + Math.hypot(SPACING, d * dy) + d * d * 0.12 + 0.05 * Math.abs(y) + 1.2 * Math.exp(-(c - opt.margin) / 0.4), k = key(i + 1, nj);
+      // The car may already stand inside a margin, so the first steps only have to miss the thing itself.
+      if (i < 2 ? Math.min(gap(X(i + 1), y, true), gap((X(i) + X(i + 1)) / 2, (y + Y(j)) / 2, true)) < 0.02 : c < 0.02) continue;
+      const cost = g[me] + Math.hypot(SPACING, d * dy) + d * d * 0.12 + 0.05 * Math.abs(y) + 1.2 * Math.exp(-c / 0.4), k = key(i + 1, nj);
       if (cost < g[k]) { g[k] = cost; from[k] = me; open.push([cost + opt.greed * (NX - i - 1) * SPACING, i + 1, nj]); }
     }
+  }
+  if (!end && obs.some(o => (o.margin ?? 0) > 0.1)) {
+    const closer = astar({ ...input, obs: squeeze(obs) }, opt, mem) as Plan;
+    return { ...closer, reason: `${closer.reason} The full margin does not fit, so it goes closer.` };
   }
   const last = end ?? far;
   let ys: number[] = [];
@@ -131,7 +141,7 @@ const astar: Planner = ({ ego, obs }, opt) => {
   for (let n = 0; n < 3; n++) ys = ys.map((y, i) => (i === 0 || i === NX ? y : (ys[i - 1] + 2 * y + ys[i + 1]) / 4));
   const path = ys.map((y, i) => [X(i), y] as Point);
   let bend = 0; for (let i = 1; i < 9; i++) bend = Math.max(bend, Math.abs(ys[i] - ys[i - 1]) / SPACING);
-  const speed = end ? (bend > 0.3 ? 5 : ROAD.cruise) : Math.min(ROAD.cruise, Math.sqrt(5 * Math.max(0, last[0] * SPACING - 8)));
+  const speed = end ? (bend > 0.3 ? 5 : ROAD.cruise) : Math.min(ROAD.cruise, Math.sqrt(5 * Math.max(0, last[0] * SPACING - 12)));
   const chosen = [{ path, speed, weight: 1 }];
   return {
     path, speed, explored, candidates: chosen,
@@ -153,9 +163,9 @@ const mppi: Planner = ({ ego, obs, random }, opt, mem) => {
     if (n === 0) knots = base;
     else if (n % 3 === 0) { const y = random.range(-3.9, 3.9), at = random.range(0.5, 2.5); knots = base.map((_, i) => lerp(ego.y, y, clamp((i + 1) / at, 0, 1))); }
     else { const a = random.normal() * opt.spread, b = random.normal() * opt.spread; knots = base.map((v, i) => { const u = i / (K - 1); return clamp(v + a * Math.sin(Math.PI * Math.min(1, u + 0.3)) + b * u * 0.8 + random.normal() * opt.spread * 0.12, -4.1, 4.1); }); }
-    const speed = n % 12 === 5 ? 0 : clamp((mem.speed ?? ROAD.cruise) + random.normal() * 2.5 + 0.8, 0, ROAD.cruise), path = throughKnots(ego, knots), r = imagine(path, ego.speed, speed, obs);
+    const speed = n % 12 === 5 ? 0 : clamp((mem.speed ?? ROAD.cruise) + random.normal() * 2.5 + 0.8, 0, ROAD.cruise), path = throughKnots(ego, knots), r = imagine(path, ego, speed, obs);
     const change = knots.reduce((s, y, i) => s + Math.abs(y - base[i]), 0) / K;
-    list.push({ path, speed, knots, weight: 0, cost: (r.hitTime < 9 ? 40 + 30 / (1 + r.hitTime) : 0) + 9 * r.closeness + (7 * (35 - r.travelled)) / 35 + r.bend * 0.5 + 20 * r.offRoad + (0.25 * knots.reduce((s, y) => s + Math.abs(y), 0)) / K + (mem.path ? 0.15 * change : 0) });
+    list.push({ path, speed, knots, weight: 0, cost: (r.hitTime < 9 ? 40 + 30 / (1 + r.hitTime) : 0) + (r.tight && 3 + 6 * r.tight) + 9 * r.closeness + (7 * (35 - r.travelled)) / 35 + r.bend * 0.5 + 20 * r.offRoad + (0.25 * knots.reduce((s, y) => s + Math.abs(y), 0)) / K + (mem.path ? 0.15 * change : 0) });
   }
   softmin(list.map(c => c.cost), opt.temperature).forEach((w, i) => (list[i].weight = w));
   const mean = base.map((_, j) => list.reduce((s, c) => s + c.weight * c.knots[j], 0)), speed = list.reduce((s, c) => s + c.weight * c.speed, 0), path = throughKnots(ego, mean);
@@ -176,14 +186,17 @@ const mppi: Planner = ({ ego, obs, random }, opt, mem) => {
    methods below average over these, which is what a perfectly trained network would do. */
 function demonstrations({ ego, obs, random }: Input, tries: number, steady = false): Candidate[] {
   const out: Candidate[] = [], m = steady ? 0 : slopeOf(ego);
+  // These drivers leave 0.3 m by themselves. A safety margin already holds that space.
+  const space = Math.max(0.05, 0.3 - Math.max(0, ...obs.map(o => o.margin ?? 0)));
   for (let n = 0; n < tries; n++) {
     const y1 = n % 5 === 0 ? random.normal() * 0.25 : random.range(-3.9, 3.9), s1 = random.range(8, 27), s2 = s1 + random.range(3, 24), s3 = s2 + random.range(12, 18), path: Point[] = [];
     for (let i = 0; i <= POINTS; i++) { const s = i * SPACING; path.push([ego.x + s, s <= s2 ? hermite(ego.y, m, y1, s1, s) : hermite(y1, 0, 0, s3 - s2, s - s2)]); }
     for (const speed of [ROAD.cruise, 4.5]) {
-      const r = imagine(path, ego.speed, speed, obs, speed > 5 ? 5.2 : 6);
-      if (r.clearance > 0.3 && r.hitTime > 9 && r.offRoad < 0.02) { out.push({ path, speed, weight: Math.exp(-(y1 * y1) / 14 - r.bend * 0.9 - (speed < 5 ? 1.2 : 0)) }); break; }
+      const r = imagine(path, ego, speed, obs, speed > 5 ? 5.2 : 6);
+      if (r.clearance > space && r.hitTime > 9 && r.offRoad < 0.02) { out.push({ path, speed, weight: Math.exp(-(y1 * y1) / 14 - r.bend * 0.9 - (speed < 5 ? 1.2 : 0)) }); break; }
     }
   }
+  if (out.length < 3 && obs.some(o => (o.margin ?? 0) > 0.1)) return demonstrations({ ego, obs: squeeze(obs), random, dt: 0 }, tries, steady);
   if (out.length < 3) return [{ path: slideTo(ego, clamp(ego.y, -3.5, 3.5), 12), speed: 0, weight: 1 }];
   const t = out.reduce((s, d) => s + d.weight, 0);
   out.forEach(d => (d.weight /= t));
@@ -254,7 +267,7 @@ export const DECIDING: DecidingModel[] = [
     options: [option('safety', 'Care about space', 0, 10, 0.5, 5, '', 'How much passing close to things costs.'), option('progress', 'Care about speed', 0, 10, 0.5, 4, '', 'How much losing time costs.'), option('comfort', 'Care about smoothness', 0, 10, 0.5, 3, '', 'How much turning sharply costs.'), option('lane', 'Care about the middle lane', 0, 10, 0.5, 2, '', 'How much leaving the middle lane costs.')] },
   { id: 'astar', name: 'Grid search (A*)', tag: 'Classic', needs: ['objects'], decide: onTheRoad(astar), formula: 'f(n) = g(n) + h(n)',
     about: 'Searches a grid of road for the shortest safe route. It treats moving things as if they stood still.',
-    options: [option('margin', 'Keep-out margin', 0, 1.2, 0.1, 0.5, 'm', 'Extra space added around everything it sees.'), option('greed', 'Pull toward the goal', 0, 3, 0.25, 1, '', '0 searches in every direction. 1 is A*. Above 1 is faster but can miss the best path.')] },
+    options: [option('greed', 'Pull toward the goal', 0, 3, 0.25, 1, '', '0 searches in every direction. 1 is A*. Above 1 is faster but can miss the best path.')] },
   { id: 'mppi', name: 'Weighted rollouts (MPPI)', tag: 'Modern', needs: ['objects'], decide: onTheRoad(mppi), formula: 'path = Σ wᵢ pathᵢ,  wᵢ ∝ exp(−costᵢ / T)',
     about: 'Shakes its last plan many ways, imagines each one, and averages them by how well they went.',
     options: [option('temperature', 'Temperature', 0.05, 6, 0.05, 0.3, '', 'Low trusts the best few rollouts. High blends them all, even ones that disagree.'), option('spread', 'Sampling spread', 0.4, 3.5, 0.1, 1.6, 'm', 'How far rollouts wander from the last plan.'), option('count', 'Rollouts', 20, 300, 20, 160, '', 'More rollouts find better moves but take longer.')] },

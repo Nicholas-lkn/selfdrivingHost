@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { side } from '../core/road';
-import { decidingModel, optionsFor } from '../core/sim';
+import { decidingModel, careOf, optionsFor, RUN_VERSION } from '../core/sim';
+import type { Care } from '../core/sim';
 import type { Options, Plan, Run } from '../core/types';
 import { engine } from '../engine/client';
 import type { Focus } from '../view/street';
+import { SpaceSlider } from './care';
 import { Card, Slider } from './parts';
 
 /** One recorded decision, step by step, with its settings to play with. */
 export function Explain({ run, index, onFocus, onClose }: { run: Run; index: number; onFocus(f: Focus | null): void; onClose(): void }) {
   const thought = run.thoughts[index], setup = run.setups[thought.setup].setup, decider = decidingModel(setup.deciding, setup)!;
-  const [change, setChange] = useState<Options>({}), [plan, setPlan] = useState<Plan | null>(null), [step, setStep] = useState(0), [error, setError] = useState('');
+  const [change, setChange] = useState<Options>({}), [care, setCare] = useState<Care>(careOf(setup)), [plan, setPlan] = useState<Plan | null>(null), [step, setStep] = useState(0), [error, setError] = useState('');
   const asked = useRef(0);
   useEffect(() => {
     const me = ++asked.current;
-    engine.explain(run, index, change).then(p => { if (me === asked.current) { setPlan(p); setError(''); } }, e => { if (me === asked.current) setError(e.message); });
-  }, [change]);
+    engine.explain(run, index, change, care).then(p => { if (me === asked.current) { setPlan(p); setError(''); } }, e => { if (me === asked.current) setError(e.message); });
+  }, [change, care]);
   const stages = plan?.stages ?? [], at = Math.min(step, Math.max(0, stages.length - 1)), stage = stages[at];
   useEffect(() => { if (plan) onFocus({ thought, plan, stage }); }, [plan, at]);
   useEffect(() => () => onFocus(null), []);
@@ -27,6 +29,7 @@ export function Explain({ run, index, onFocus, onClose }: { run: Run; index: num
   return <>
     <Card title={`${decider.name} at ${thought.t.toFixed(1)} s`}>
       {error && <p class="warning">{error}</p>}
+      {run.version < RUN_VERSION && <p class="small">This run was saved before the planners were improved, so the steps may differ from what it drove.</p>}
       <ol class="steps">{stages.map((g, i) => <li key={i}><button type="button" aria-current={i === at ? 'step' : undefined} onClick={() => setStep(i)}>{g.text}</button></li>)}</ol>
       <div class="row"><button type="button" class="btn solid" onClick={() => setStep(last ? 0 : at + 1)}>{last ? 'Start over' : 'Next step'}</button><button type="button" class="btn" onClick={onClose}>Back to driving</button></div>
     </Card>
@@ -36,6 +39,7 @@ export function Explain({ run, index, onFocus, onClose }: { run: Run; index: num
     <Card title="Try breaking it">
       <p>Same moment, different settings. The recorded run does not change.</p>
       {decider.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => setChange({ ...change, [o.key]: v })} />)}
+      <SpaceSlider value={care.margin} onChange={margin => setCare({ ...care, margin })} />
       <p class="bright">{plan?.reason}</p>
     </Card>
   </>;

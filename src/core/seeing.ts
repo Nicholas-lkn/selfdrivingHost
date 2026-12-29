@@ -18,7 +18,12 @@ export const SEEING: SeeingModel[] = [
       option('beams', 'Beams per turn', 90, 720, 90, 360, '', 'Fewer beams leave gaps that small or far things slip through.'),
       option('minPoints', 'Points to count as real', 1, 8, 1, 2, '', 'Higher ignores stray returns but sees small things later.'),
     ],
-    see: (frame, opt) => ({ objects: cluster(frame.lidar!.points, r => 0.9 + (r * 2 * Math.PI * 1.6) / frame.lidar!.beams, opt.minPoints) }),
+    see: (frame, opt) => {
+      // Box things along the road, not along the car. Otherwise every box swells while the car turns.
+      const turn: Pose = { x: 0, y: 0, heading: frame.odometer.heading }, along = frame.lidar!.points.map(p => toWorld(turn, p[0], p[1]));
+      const found = cluster(along, r => 0.9 + (r * 2 * Math.PI * 1.6) / frame.lidar!.beams, opt.minPoints);
+      return { objects: found.map(o => { const [x, y] = toLocal(turn, o.x, o.y); return { ...o, x, y, heading: -turn.heading }; }) };
+    },
   },
   ...CAMERA_MODELS,
 ];
@@ -32,7 +37,7 @@ function cluster(points: Point[], gap: (range: number) => number, minPoints: num
     groups[groups.length - 1].push(p); last = p;
   }
   if (groups.length > 1 && Math.hypot(points[0][0] - last![0], points[0][1] - last![1]) < gap(Math.hypot(...last!))) groups[0].push(...groups.pop()!);
-  return groups.filter(g => g.length >= minPoints).map(g => {
+  return groups.flatMap(split).filter(g => g.length >= minPoints).map(g => {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [x, y] of g) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     // Only the near face is visible, so guess the hidden depth from the width.
@@ -42,6 +47,16 @@ function cluster(points: Point[], gap: (range: number) => number, minPoints: num
     if (y1 - y0 < minW) { const mid = (y0 + y1) / 2; if (mid > 1.2) y1 = y0 + minW; else if (mid < -1.2) y0 = y1 - minW; else { y0 = mid - minW / 2; y1 = mid + minW / 2; } }
     return { kind: 'unknown' as const, x: (x0 + x1) / 2, y: (y0 + y1) / 2, heading: 0, length: x1 - x0, width: y1 - y0, vx: 0, vy: 0, confidence: Math.min(1, g.length / 8) };
   });
+}
+
+/** A barrier end and the parked car behind it can land in one group, and one box around both would
+    move the barrier. Nothing on the street is both wide and long, so cut such a group at its widest gap. */
+function split(g: Point[]): Point[][] {
+  const xs = g.map(p => p[0]), ys = g.map(p => p[1]), long = Math.max(...xs) - Math.min(...xs), wide = Math.max(...ys) - Math.min(...ys);
+  if (g.length < 4 || long < 1.6 || wide < 2.8) return [g];
+  let at = 1, most = 0;
+  for (let i = 1; i < g.length; i++) { const d = Math.hypot(g[i][0] - g[i - 1][0], g[i][1] - g[i - 1][1]); if (d > most) { most = d; at = i; } }
+  return [...split(g.slice(0, at)), ...split(g.slice(at))];
 }
 
 /** Put the answers of several seeing models into one Scene. `fill` adds unnamed things that block the free road. */
@@ -72,7 +87,7 @@ export class Tracker {
     const free = new Set(this.tracks);
     for (const o of found) {
       // Follow the face the sensor can see; the far end is a guess.
-      const ahead = o.x > 0, face = toWorld(pose, o.x + ((ahead ? -1 : 1) * o.length) / 2, o.y);
+      const ahead = o.x > 0, near = ((ahead ? -1 : 1) * o.length) / 2, face = toWorld(pose, o.x + near * Math.cos(o.heading), o.y + near * Math.sin(o.heading));
       const [ex, ey] = o.spread ?? [0, 0];
       let best: Track | null = null, bd = 1;
       for (const t of free) {
@@ -92,7 +107,7 @@ export class Tracker {
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
     return this.tracks.filter(t => t.hits > 1).map(t => {
       const [x, y] = toLocal(pose, t.x.pos + ((t.ahead ? 1 : -1) * t.length) / 2, t.y.pos);
-      const vx = t.hits > 4 ? sure(t.x, 1.2) : 0, vy = t.hits > 4 && t.width < 1.4 ? sure(t.y, 0.5, t.kind === 'person' ? 1 : 2) : 0;
+      const vx = t.hits > 4 ? sure(t.x, 1.2) : 0, vy = t.hits > 1 && t.width < 1.4 ? sure(t.y, 0.5, t.kind === 'person' ? 1 : 2) : 0;
       return { kind: t.kind, x, y, heading: -pose.heading, length: t.length, width: t.width, vx: c * vx + s * vy, vy: -s * vx + c * vy, confidence: t.confidence, remembered: t.unseen > 0.05 };
     });
   }
