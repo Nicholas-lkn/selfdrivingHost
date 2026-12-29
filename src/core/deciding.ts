@@ -1,6 +1,7 @@
 /* The built-in ways of deciding. Each works on a road-aligned view of what was seen
    and hands back a plan in the car's own frame. */
 import { CAR, clearance, hermite, onRoad, POINTS, ROAD, roadView, side, slideTo, slopeOf, SPACING, throughKnots, yAt } from './road';
+import { PILOT_DECIDES } from './end-to-end';
 import { imagine } from './imagine';
 import type { RoadObject, RoadView, Side } from './road';
 import { clamp, lerp } from './math';
@@ -277,4 +278,5 @@ export const DECIDING: DecidingModel[] = [
   { id: 'diffusion', name: 'Diffusion', tag: 'Learned', needs: ['objects'], decide: onTheRoad(diffusion), formula: 'D(x; σ) = Σ wᵢ yᵢ,  wᵢ ∝ exp(−|x − yᵢ|² / 2σ²)',
     about: 'Starts from noise and cleans it up until one path is left.',
     options: [option('steps', 'Denoising steps', 1, 16, 1, 8, '', 'One step jumps to a blurry average. More steps let it settle on one side.'), option('commit', 'Stick with last plan', 0, 1, 0.05, 0.8, '', '0 starts from pure noise every time, so it can change its mind.')] },
+  PILOT_DECIDES,
 ];
