@@ -1,6 +1,6 @@
 /* Saved runs and your own templates, kept in this browser only. */
 import { RUN_VERSION } from '../core/sim';
-import type { Run, Setup } from '../core/types';
+import type { OwnModel, Run, Setup } from '../core/types';
 
 export interface Template { id: string; name: string; about: string; scenario?: string; setup: Setup }
 
@@ -26,10 +26,26 @@ export async function saveRun(run: Run, name: string): Promise<Run> {
 }
 export const deleteRun = (id: string) => runs<unknown>('readwrite', s => s.delete(id) as IDBRequest<unknown>, () => memory.delete(id));
 
-const KEY = 'self-driving-lab/templates';
-let mine: Template[] | null = null;
-export function myTemplates(): Template[] {
-  if (!mine) try { mine = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { mine = []; }
-  return mine!;
+/** A small value kept in this browser, or for this visit only when the browser refuses. */
+function shelf<T>(key: string, empty: T) {
+  let now: T | undefined;
+  return {
+    get: (): T => { if (now === undefined) try { now = JSON.parse(localStorage.getItem(key) ?? 'null') ?? empty; } catch { now = empty; } return now!; },
+    set: (v: T) => { now = v; try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* kept for this visit only */ } },
+  };
 }
-export function setMyTemplates(list: Template[]) { mine = list; try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* kept for this visit only */ } }
+export const { get: myTemplates, set: setMyTemplates } = shelf<Template[]>('self-driving-lab/templates', []);
+export const { get: myModels, set: setMyModels } = shelf<OwnModel[]>('self-driving-lab/models', []);
+/** Code that was typed but not saved yet, by model. */
+export const { get: drafts, set: setDrafts } = shelf<Record<string, { name: string; code: string }>>('self-driving-lab/drafts', {});
+/** Give a setup the newest code of the own models it uses. Models that were deleted keep the code they came with. */
+export function withOwn(setup: Setup): Setup {
+  const { own: before, ...rest } = setup, own: Record<string, OwnModel> = {}, options = { ...setup.options };
+  for (const id of [...setup.seeing, setup.deciding]) {
+    const m = myModels().find(q => q.id === id) ?? before?.[id];
+    if (!m) continue;
+    own[id] = m;
+    if (options[id]) options[id] = Object.fromEntries(Object.entries(options[id]).filter(([k, v]) => m.options.some(o => o.key === k && v >= o.min && v <= o.max)));
+  }
+  return { ...rest, options, ...(Object.keys(own).length && { own }) };
+}
