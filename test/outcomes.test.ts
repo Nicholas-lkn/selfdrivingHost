@@ -5,7 +5,7 @@ import { drive, setup } from './helpers';
 
 describe('built-in deciders with perfect sight and default settings', () => {
   const crash = new Set(['astar/person']), stuck = new Set(['rules/works']);
-  for (const d of DECIDING) for (const s of SCENARIOS.slice(0, 4)) {
+  for (const d of DECIDING.filter(m => !m.needs.includes('plans'))) for (const s of SCENARIOS.slice(0, 4)) {
     // "Copy the average" is allowed to struggle anywhere: that is its lesson.
     if (d.id === 'imitate') continue;
     const key = `${d.id}/${s.id}`, want = crash.has(key) ? 'hit' : stuck.has(key) ? 'stuck' : 'finished';

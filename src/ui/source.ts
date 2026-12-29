@@ -4,6 +4,7 @@ import brake from '../core/brake.ts?readable';
 import camera from '../core/camera-models.ts?readable';
 import deciding from '../core/deciding.ts?readable';
 import drive from '../core/drive.ts?readable';
+import endToEnd from '../core/end-to-end.ts?readable';
 import imagine from '../core/imagine.ts?readable';
 import pixels from '../core/pixels.ts?readable';
 import road from '../core/road.ts?readable';
@@ -11,7 +12,7 @@ import seeing from '../core/seeing.ts?readable';
 import sim from '../core/sim.ts?readable';
 import world from '../core/world.ts?readable';
 
-const FILES = { brake, 'camera-models': camera, deciding, drive, imagine, pixels, road, seeing, sim, world };
+const FILES = { brake, 'camera-models': camera, deciding, drive, 'end-to-end': endToEnd, imagine, pixels, road, seeing, sim, world };
 type File = keyof typeof FILES;
 
 export interface Piece { title: string; file: string; code: string }
@@ -75,6 +76,10 @@ const READING: Record<string, () => Omit<Reading, 'shared'>> = {
     steps: ['Split the camera picture into red, green and blue planes.', 'Run the network. This is the part that was trained, on dashcam video. It is a file with about 0.4 million learned numbers, not code.', 'It gives two scores per pixel for "road" and two for "lane paint". The higher one wins.', 'Look up each half metre of road in that picture, to get a map of free road from above.', 'Follow the painted pixels from near to far, to get lane lines in metres.'],
     pieces: [piece('The model', 'camera-models', 'id:twin', 'winner'), piece('Free road from above', 'pixels', 'groundGrid'), piece('Lane lines in metres', 'pixels', 'lanesFrom')],
   }),
+  pilot: () => ({
+    steps: ['Keep the lower part of the camera picture at half size, plus the same from 0.3 seconds ago so movement shows.', 'Run the network on both, with the speed and the steering angle. It was trained by copying "Sample and score" with perfect sight, on drives made in this simulator.', 'It was given 20 typical paths and learned two things: which one fits the picture, and how to bend it to fit better.', 'If the paths that end in a stop hold enough of the vote, stop.', 'Otherwise drive the path with the biggest share, leaning a little toward the one it was already following.'],
+    pieces: [piece('Seeing: run the network', 'end-to-end', 'PILOT_SEES'), piece('Seeing: get the picture ready', 'end-to-end', 'smaller'), piece('Seeing: read the answer', 'end-to-end', 'readPlans', 'readRoad'), piece('Deciding: pick a path', 'end-to-end', 'PILOT_DECIDES')],
+  }),
   rules: () => ({
     steps: ['For each of the three lanes, go down a list of checks: is it blocked, is it too far away, is a car alongside?', 'If the current lane is blocked, take the first lane that passes every check.', 'Slow down for whatever is ahead, using the distance needed to brake.', 'If someone is walking into the way, stop short of them.'],
     pieces: [piece('The model', 'deciding', 'rules')], python: 'Follow rules',
@@ -102,5 +107,7 @@ const READING: Record<string, () => Omit<Reading, 'shared'>> = {
 };
 
 export function reading(id: string, kind: 'seeing' | 'deciding'): Reading {
+  // End-to-end skips the steps in between. Only the brake and the wheels come after it.
+  if (id === 'pilot') return { ...READING[id](), shared: kind === 'deciding' ? AROUND_DECIDING().filter(p => p.title.startsWith('After')) : [] };
   return { ...READING[id](), shared: kind === 'deciding' ? AROUND_DECIDING() : id === 'truth' ? [] : AFTER_SEEING() };
 }

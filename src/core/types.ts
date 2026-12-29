@@ -30,6 +30,8 @@ export interface Scene {
   objects: SeenObject[];
   lanes: Lane[];
   free_road: Grid | null;
+  /** Whole paths, from a network that also does the deciding. */
+  plans?: Candidate[];
 }
 export interface SeenObject {
   kind: Kind; x: number; y: number; heading: number; length: number; width: number;
@@ -67,7 +69,7 @@ export interface Stage { text: string; candidates: Candidate[]; path?: Point[]; 
 export interface Pose { x: number; y: number; heading: number }
 export interface Car extends Pose { speed: number; steer: number; accel: number }
 
-export type Provides = 'objects' | 'lanes' | 'free_road';
+export type Provides = 'objects' | 'lanes' | 'free_road' | 'plans';
 export type Options = Record<string, number>;
 export interface OptionSpec { key: string; label: string; min: number; max: number; step: number; value: number; unit: string; help: string }
 export interface Rng { (): number; range(lo: number, hi: number): number; normal(): number }

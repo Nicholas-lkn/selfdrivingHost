@@ -14,7 +14,7 @@ One pull request per feature, in this order.
 | Compare setups over many streets, and say when a gap could be luck | #8 |
 | Space around recognized things, an emergency brake, and planners that know how slowly the car turns | #10 |
 | See the code behind every built-in model, and what it computes step by step | #11 |
-| End-to-end: one model that sees and decides | next |
+| End-to-end: one trained network that sees and decides | #13 |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
 
@@ -23,7 +23,7 @@ Not planned: weather, night, hills, accounts, and training a model inside the si
 - Someone who steps out from behind a parked van can still be hit when only lidar is on: they
   come into view too late for some ways of deciding to stop.
 - "Copy the average" and "Diffusion" work from example drives made up on the spot. They
-  show how those methods behave, but no network has been trained.
+  show how those methods behave, but no network has been trained. "End-to-end" is the one that is.
 - "Lidar clusters" finds that something is there, not what it is.
 - YOLOv10 is AGPL-3.0. Check what that asks for before making the site public.
 - Seen from behind, a cyclist is usually named a person: the bicycle is too thin to spot.

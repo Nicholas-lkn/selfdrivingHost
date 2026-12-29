@@ -102,7 +102,7 @@ export class Sim {
     }
     const picture = base.camera && (await this.hooks.picture?.(base.camera, parts.map(p => p.marks ?? {})));
     // Perfect sight already knows every object and its speed, so nothing needs following.
-    if (exact) return { scene: merge(parts.filter((_, k) => models[k].exact), false), picture };
+    if (exact) return { scene: merge(parts.filter((p, k) => models[k].exact || p.plans).map((p, k, all) => (all.length > 1 && p.plans ? { plans: p.plans } : p)), false), picture };
     const scene = merge(parts);
     scene.objects = this.tracker.update(scene.objects, car, TICK * THINK_EVERY);
     return { scene, picture };
@@ -165,14 +165,16 @@ export class Sim {
   private scoreReaction(t: Thought) {
     const w = this.world, s = this.run.stats, h = w.hazard;
     if (s.visibleAt === null) { if (h.walks && !h.vy) return; if (!w.visible(h)) return; s.visibleAt = t.t; }
-    if (s.seenAt === null) {
+    // End-to-end models never say what they see, so only the response can be timed.
+    const silent = !!t.scene.plans && !t.scene.objects.length;
+    if (s.seenAt === null && !silent) {
       const [x, y] = toLocal(t.pose, h.x, h.y);
       if (t.scene.objects.some(o => Math.abs(o.x - x) < (o.length + h.length) / 2 + 1 && Math.abs(o.y - y) < (o.width + h.width) / 2 + 0.6)) s.seenAt = t.t + this.setup.seeDelay / 1000;
     }
-    if (s.seenAt !== null && s.respondedAt === null) {
+    if ((s.seenAt !== null || silent) && s.respondedAt === null) {
       // It has responded once the plan slows down or moves aside.
       const now = w.car, aside = t.plan.path.some(p => { const q = toWorld(t.pose, p[0], p[1]); return q[0] < h.x + 6 && Math.abs(q[1] - now.y) > 0.6; });
-      if (aside || t.plan.speed < ROAD.cruise - 1) s.respondedAt = Math.max(s.seenAt, t.actsAt);
+      if (aside || t.plan.speed < ROAD.cruise - 1) s.respondedAt = Math.max(s.seenAt ?? 0, t.actsAt);
     }
   }
 }
