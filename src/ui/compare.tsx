@@ -2,6 +2,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { middle, resultOf, versus } from '../core/compare';
 import type { Result } from '../core/compare';
+import { decideWith, END_TO_END } from '../core/end-to-end';
 import { DECIDING } from '../core/deciding';
 import { SEEING } from '../core/seeing';
 import { decidingModel, seeingModel } from '../core/sim';
@@ -14,6 +15,8 @@ import { BUILT_IN } from './templates';
 import { changes, setupName } from './words';
 
 const MOST = 6;
+/** What sees when a setup leaves end-to-end. */
+const BEFORE = { seeing: ['yolo', 'twin'], deciding: 'sample' };
 interface Row { setup: Setup; results: Result[]; error: string }
 interface Kept { rows: Row[]; streets: number; everywhere: boolean; done: { scenario: string; streets: number; everywhere: boolean } | null }
 // Kept while someone looks at another page.
@@ -29,7 +32,7 @@ const MEASURES: { name: string; unit: string; digits: number; good: string; of(r
 let helpers: Engine[] = [];
 
 export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; scenario: string; prepare(s: Setup): Promise<void>; onWatch(c: RunConfig): void }) {
-  const [state, set] = useState<Kept>(() => (kept ??= { rows: [setup, ...['rules', 'sample'].filter(d => d !== setup.deciding).map(d => withOwn({ ...setup, deciding: d }))].map(s => ({ setup: s, results: [], error: '' })), streets: 10, everywhere: false, done: null }));
+  const [state, set] = useState<Kept>(() => (kept ??= { rows: [setup, ...['rules', 'sample'].filter(d => d !== setup.deciding).map(d => withOwn(decideWith(setup, d, BEFORE)))].map(s => ({ setup: s, results: [], error: '' })), streets: 10, everywhere: false, done: null }));
   const [count, setCount] = useState<{ at: number; of: number } | null>(null), [note, setNote] = useState(''), [over, setOver] = useState(''), job = useRef(0);
   const keep = (next: Partial<Kept>) => { kept = { ...kept!, ...next }; set(kept); };
   const { rows, streets, everywhere, done } = state, busy = count !== null;
@@ -37,8 +40,8 @@ export function Compare({ setup, scenario, prepare, onWatch }: { setup: Setup; s
 
   const own = myModels(), choices: { group: string; items: { name: string; setup: Setup }[] }[] = [
     { group: 'From the workspace', items: [{ name: 'What the workspace has now', setup }] },
-    { group: 'Workspace seeing, another way of deciding', items: [...DECIDING, ...own.filter(m => m.kind === 'deciding')].filter(m => m.id !== setup.deciding).map(m => ({ name: m.name, setup: { ...setup, deciding: m.id } })) },
-    { group: 'Workspace deciding, another way of seeing', items: [...SEEING, ...own.filter(m => m.kind === 'seeing')].filter(m => setup.seeing.join() !== m.id).map(m => ({ name: m.name, setup: { ...setup, seeing: [m.id] } })) },
+    { group: 'Workspace seeing, another way of deciding', items: [...DECIDING, ...own.filter(m => m.kind === 'deciding')].filter(m => m.id !== setup.deciding).map(m => ({ name: m.name, setup: decideWith(setup, m.id, BEFORE) })) },
+    { group: 'Workspace deciding, another way of seeing', items: [...SEEING, ...own.filter(m => m.kind === 'seeing')].filter(m => setup.seeing.join() !== m.id && m.id !== END_TO_END && setup.deciding !== END_TO_END).map(m => ({ name: m.name, setup: { ...setup, seeing: [m.id] } })) },
     { group: 'Templates', items: [...BUILT_IN, ...myTemplates()].map(t => ({ name: t.name, setup: t.setup })) },
   ];
   const all = choices.flatMap(c => c.items);

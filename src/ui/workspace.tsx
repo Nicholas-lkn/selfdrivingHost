@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DECIDING } from '../core/deciding';
+import { decideWith, END_TO_END, seeWith } from '../core/end-to-end';
+import type { Halves } from '../core/end-to-end';
 import { decidingModel, missing, optionsFor, seeingModel } from '../core/sim';
 import { SEEING } from '../core/seeing';
 import type { Setup } from '../core/types';
@@ -36,13 +38,13 @@ export function DecisionSign() {
 }
 
 export function KeyRow({ setup }: { setup: Setup }) {
-  const has = new Set(setup.seeing.flatMap(id => seeingModel(id, setup)?.provides ?? [])), exact = setup.seeing.some(id => seeingModel(id, setup)?.exact), named = exact || setup.seeing.includes('yolo') || Object.values(setup.own ?? {}).some(m => m.kind === 'seeing'), vague = !exact && (setup.seeing.includes('lidar') || has.has('free_road'));
+  const has = new Set(setup.seeing.flatMap(id => seeingModel(id, setup)?.provides ?? [])), exact = setup.seeing.some(id => seeingModel(id, setup)?.exact), named = exact || setup.seeing.includes('yolo') || Object.values(setup.own ?? {}).some(m => m.kind === 'seeing'), vague = !exact && (setup.seeing.includes('lidar') || (has.has('free_road') && has.has('lanes')));
   const keys: [string, string][] = [];
   if (named) keys.push(['Car', SEEN.car], ['Truck or van', SEEN.truck], ['Person', SEEN.person], ['Cyclist', SEEN.cyclist]);
   if (exact) keys.push(['Barrier or cargo', SEEN.barrier]);
   if (vague) keys.push(['Something, type unknown', SEEN.unknown]);
   if (has.has('lanes')) keys.push(['Lane line', LANE]);
-  if (has.has('free_road')) keys.push(['Free road', FREE]);
+  if (has.has('free_road') || has.has('plans')) keys.push(['Free road', FREE]);
   keys.push(['Path considered', LIME], ['Path chosen', '#FFFFFF']);
   return <div class="keys">{keys.map(([name, c]) => <span key={name}><i style={{ background: c }} />{name}</span>)}</div>;
 }
@@ -69,14 +71,19 @@ export function StatRow() {
   return <section class="stats" aria-label="How this run went">{p.run && statsOf(p.run).map(s => <div key={s.name}><span>{s.name}</span><strong class={s.bad ? 'bad' : ''}>{s.value}</strong><small>{s.note}</small></div>)}</section>;
 }
 
+/** The last pair of halves someone had, for when they leave end-to-end again. */
+let before: Halves = { seeing: ['truth'], deciding: 'sample' };
+
 export function Panels({ setup, loading, onChange, onEdit, onRead }: { setup: Setup; loading: string; onChange(s: Setup): void; onEdit(e: Editing): void; onRead(r: Reader): void }) {
   // Own models from the list, plus any a saved run brought along.
   const own = [...myModels(), ...Object.values(setup.own ?? {}).filter(m => !myModels().some(q => q.id === m.id))], seeOwn = own.filter(m => m.kind === 'seeing'), decideOwn = own.filter(m => m.kind === 'deciding');
   const decider = decidingModel(setup.deciding, setup)!, need = missing(setup);
-  const toggle = (id: string) => onChange({ ...setup, seeing: setup.seeing.includes(id) ? setup.seeing.filter(s => s !== id) : [...SEEING, ...seeOwn].map(m => m.id).filter(m => m === id || setup.seeing.includes(m)) });
+  if (setup.deciding !== END_TO_END && !setup.seeing.includes(END_TO_END)) before = { seeing: setup.seeing, deciding: setup.deciding };
+  const toggle = (id: string) => onChange(seeWith(setup, setup.seeing.includes(id) ? setup.seeing.filter(s => s !== id) : [...SEEING, ...seeOwn].map(m => m.id).filter(m => m === id || setup.seeing.includes(m)), before));
+  const pick = (id: string) => decideWith(setup, id, before);
   const option = (id: string, key: string, v: number) => onChange({ ...setup, options: { ...setup.options, [id]: { ...setup.options[id], [key]: v } } });
   const speeds = usePlayer().speeds, took = setup.seeing.map(id => speeds[seeingModel(id, setup)?.network ?? '']).filter(Boolean), real = Math.round(took.reduce((a, b) => a + b, 0) / 10) * 10;
-  const words: Record<string, string> = { objects: 'cars and people', lanes: 'lanes', free_road: 'free road' };
+  const words: Record<string, string> = { objects: 'cars and people', lanes: 'lanes', free_road: 'free road', plans: 'whole paths' };
   const camera = setup.seeing.some(id => seeingModel(id, setup)?.network), helper = (n: string) => SEEING.find(m => (!camera || m.network) && m.provides.includes(n as never))?.name;
   const delay = (key: 'seeDelay' | 'decideDelay', label: string, help: string) => <Slider spec={{ key, label, help, min: 0, max: 600, step: 10, value: 0, unit: 'ms' }} value={setup[key]} onChange={v => onChange({ ...setup, [key]: v })} />;
   return <>
@@ -95,7 +102,7 @@ export function Panels({ setup, loading, onChange, onEdit, onRead }: { setup: Se
     </Card>
     <CareCard setup={setup} onChange={onChange} />
     <Card title="Deciding">
-      <div class="choices">{[...DECIDING, ...decideOwn].map(({ id, name }) => { const m = decidingModel(id, setup), mine = own.find(q => q.id === id), kept = setup.own?.[id]; return <Choice key={id} group="deciding" on={id === setup.deciding} name={name} tag={m?.tag ?? 'Your Python'} onPick={() => onChange({ ...setup, deciding: id, ...(mine && { own: { ...setup.own, [id]: mine } }) })}>{m && <>
+      <div class="choices">{[...DECIDING, ...decideOwn].map(({ id, name }) => { const m = decidingModel(id, setup), mine = own.find(q => q.id === id), kept = setup.own?.[id]; return <Choice key={id} group="deciding" on={id === setup.deciding} name={name} tag={m?.tag ?? 'Your Python'} onPick={() => onChange({ ...pick(id), ...(mine && { own: { ...setup.own, [id]: mine } }) })}>{m && <>
         <p>{m.about}</p>
         <code class="formula">{m.formula}</code>
         {m.tag === 'Learned' && <p class="small">This one copies simulated example drives made up on the spot. It is not a trained network yet.</p>}

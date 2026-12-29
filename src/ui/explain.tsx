@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { END_TO_END } from '../core/end-to-end';
 import { decidingModel, careOf, optionsFor, RUN_VERSION } from '../core/sim';
 import type { Care } from '../core/sim';
 import type { Options, Plan, Run } from '../core/types';
@@ -38,7 +39,7 @@ export function Explain({ run, index, onFocus, onClose }: { run: Run; index: num
     <Card title="Try breaking it">
       <p>Same moment, different settings. The recorded run does not change.</p>
       {decider.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => setChange({ ...change, [o.key]: v })} />)}
-      <SpaceSlider value={care.margin} onChange={margin => setCare({ ...care, margin })} />
+      {decider.id !== END_TO_END && <SpaceSlider value={care.margin} onChange={margin => setCare({ ...care, margin })} />}
       <p class="bright">{plan?.reason}</p>
     </Card>
   </>;

@@ -4,6 +4,8 @@ import { DECIDING } from '../src/core/deciding';
 import { SCENARIOS } from '../src/core/world';
 const [see = 'truth', seeds = '3', only] = process.argv.slice(2);
 for (const d of DECIDING) {
+  // End-to-end needs the drawn camera picture, which this bench does not have.
+  if (d.needs.includes('plans')) continue;
   if (only && !only.split(',').includes(d.id)) continue;
   const t0 = Date.now(), row: string[] = [];
   for (const s of SCENARIOS) {
