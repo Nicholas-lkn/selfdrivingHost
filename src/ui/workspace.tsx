@@ -31,9 +31,11 @@ export function Plates({ setup }: { setup: Setup }) {
 }
 
 export function KeyRow({ setup }: { setup: Setup }) {
-  const has = new Set(setup.seeing.flatMap(id => seeingModel(id)?.provides ?? [])), exact = setup.seeing.some(id => seeingModel(id)?.exact);
+  const has = new Set(setup.seeing.flatMap(id => seeingModel(id)?.provides ?? [])), exact = setup.seeing.some(id => seeingModel(id)?.exact), named = exact || setup.seeing.includes('yolo'), vague = !exact && (setup.seeing.includes('lidar') || has.has('free_road'));
   const keys: [string, string][] = [];
-  if (has.has('objects')) keys.push(...(exact ? [['Car', SEEN.car], ['Truck or van', SEEN.truck], ['Person', SEEN.person], ['Barrier', SEEN.barrier]] as [string, string][] : [['Something, type unknown', SEEN.unknown] as [string, string]]));
+  if (named) keys.push(['Car', SEEN.car], ['Truck or van', SEEN.truck], ['Person', SEEN.person]);
+  if (exact) keys.push(['Barrier', SEEN.barrier]);
+  if (vague) keys.push(['Something, type unknown', SEEN.unknown]);
   if (has.has('lanes')) keys.push(['Lane line', LANE]);
   if (has.has('free_road')) keys.push(['Free road', FREE]);
   keys.push(['Paths considered', LIME], ['Path chosen', '#FFFFFF']);
@@ -58,19 +60,22 @@ export function StatRow() {
   return <section class="stats" aria-label="How this run went">{p.run && statsOf(p.run).map(s => <div key={s.name}><span>{s.name}</span><strong class={s.bad ? 'bad' : ''}>{s.value}</strong><small>{s.note}</small></div>)}</section>;
 }
 
-export function Panels({ setup, onChange }: { setup: Setup; onChange(s: Setup): void }) {
+export function Panels({ setup, loading, onChange }: { setup: Setup; loading: string; onChange(s: Setup): void }) {
   const decider = decidingModel(setup.deciding)!, need = missing(setup);
   const toggle = (id: string) => onChange({ ...setup, seeing: setup.seeing.includes(id) ? setup.seeing.filter(s => s !== id) : SEEING.map(m => m.id).filter(m => m === id || setup.seeing.includes(m)) });
   const option = (id: string, key: string, v: number) => onChange({ ...setup, options: { ...setup.options, [id]: { ...setup.options[id], [key]: v } } });
+  const speeds = usePlayer().speeds, took = setup.seeing.map(id => speeds[seeingModel(id)?.network ?? '']).filter(Boolean), real = Math.round(took.reduce((a, b) => a + b, 0) / 10) * 10;
   const words: Record<string, string> = { objects: 'cars and people', lanes: 'lanes', free_road: 'free road' };
-  const helper = (n: string) => SEEING.find(m => m.provides.includes(n as never))?.name;
+  const camera = setup.seeing.some(id => seeingModel(id)?.network), helper = (n: string) => SEEING.find(m => (!camera || m.network) && m.provides.includes(n as never))?.name;
   const delay = (key: 'seeDelay' | 'decideDelay', label: string, help: string) => <Slider spec={{ key, label, help, min: 0, max: 600, step: 10, value: 0, unit: 'ms' }} value={setup[key]} onChange={v => onChange({ ...setup, [key]: v })} />;
   return <>
     <Card title="Seeing">
       <div class="list">{SEEING.map(m => <Choice key={m.id} tick on={setup.seeing.includes(m.id)} name={m.name} tag={m.tag} onPick={() => toggle(m.id)} />)}</div>
       {setup.seeing.map(id => { const m = seeingModel(id)!, now = optionsFor(m, setup); return <div class="model" key={id}><p>{m.about}</p>{m.options.map(o => <Slider key={o.key} spec={o} value={now[o.key]} onChange={v => option(id, o.key, v)} />)}</div>; })}
       {need.length > 0 && <p class="warning" role="status">{setup.seeing.length ? `${decider.name} needs ${need.map(n => words[n]).join(' and ')}. Turn on ${helper(need[0])}, or see how it does without.` : 'Nothing is seeing the street. Turn on a model, or watch it drive blind.'}</p>}
+      {loading && <p class="loading" role="status">{loading}</p>}
       {delay('seeDelay', 'Time to see', 'How old the picture is by the time the car can use it.')}
+      {took.length > 0 && <div class="row"><p>Its networks really take about {Math.round(took.reduce((a, b) => a + b, 0))} ms on this computer.</p><button type="button" class="btn" disabled={setup.seeDelay === Math.min(600, real)} onClick={() => onChange({ ...setup, seeDelay: Math.min(600, real) })}>Use that</button></div>}
     </Card>
     <Card title="Deciding">
       <div class="list">{DECIDING.map(m => <Choice key={m.id} on={m.id === setup.deciding} name={m.name} tag={m.tag} onPick={() => onChange({ ...setup, deciding: m.id })} />)}</div>

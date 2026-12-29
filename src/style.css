@@ -45,7 +45,10 @@ h2 { font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--cream); }
 .plate p { font-size: 19px; line-height: 1.35; font-weight: 600; }
 code { font: 400 14px/1.5 'Martian Mono', ui-monospace, monospace; }
 .inset { position: absolute; right: 14px; top: 14px; width: 29%; margin: 0; border-radius: 12px; overflow: hidden; border: 3px solid var(--cream); }
-.inset div { aspect-ratio: 1000 / 600; }
+.inset.large { width: 62%; }
+.inset button { display: block; width: 100%; padding: 0; border: 0; background: none; }
+.inset div { aspect-ratio: 640 / 360; }
+.inset img { display: block; width: 100%; height: 100%; }
 .inset figcaption { background: var(--cream); color: var(--deep); font-size: 13px; padding: 3px 8px; }
 .broken { position: absolute; inset: auto 14px 45%; color: var(--cream); text-align: center; }
 
@@ -74,6 +77,7 @@ code { font: 400 14px/1.5 'Martian Mono', ui-monospace, monospace; }
 .tick { display: inline-block; width: 22px; }
 .model { display: flex; flex-direction: column; gap: 14px; }
 .warning { color: var(--deep); background: var(--coral); border-radius: 12px; padding: 10px 14px; line-height: 1.45; }
+.loading { color: var(--deep); background: var(--cream); border-radius: 12px; padding: 10px 14px; }
 .slider > div { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
 output { font: 400 13px/1.6 'Martian Mono', ui-monospace, monospace; color: var(--cream); white-space: nowrap; }
 .slider input { width: 100%; height: 28px; margin: 0; accent-color: var(--lime); }
@@ -107,6 +111,7 @@ tbody th input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(-
   header, .split, .wide { padding-left: 14px; padding-right: 14px; }
   .scene { aspect-ratio: 1 / 1; }
   .inset { width: 42%; right: 8px; top: 8px; }
+  .inset.large { width: calc(100% - 16px); }
   .plate { left: 8px; padding: 8px 10px; }
   .plate.top { top: 8px; max-width: 50%; }
   .plate.bottom { bottom: 8px; max-width: calc(100% - 16px); }

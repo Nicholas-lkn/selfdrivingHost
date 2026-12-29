@@ -6,11 +6,14 @@ export type ToEngine =
   | { type: 'until'; run: number; time: number }
   | { type: 'swap'; run: number; setup: Setup }
   | { type: 'explain'; call: number; key: string; recording?: Run; index: number; change?: Options }
-  | { type: 'headless'; call: number; config: RunConfig };
+  | { type: 'headless'; call: number; config: RunConfig }
+  | { type: 'network'; call: number; id: string; model: ArrayBuffer; wasm?: ArrayBuffer };
 
 /** What was added to a run since the last message. */
-export interface Growth { ticks: Tick[]; thoughts: Thought[]; stats: Stats; setups: Run['setups']; outcome: Run['outcome']; hit: string | null; error: string | null }
+export interface Growth { ticks: Tick[]; thoughts: Thought[]; stats: Stats; setups: Run['setups']; outcome: Run['outcome']; hit: string | null; error: string | null;
+  /** Milliseconds each network took lately on this computer. */
+  speeds: Record<string, number> }
 export type FromEngine =
   | { type: 'begun'; run: number; recording: Run }
   | { type: 'grew'; run: number; growth: Growth }
-  | { type: 'answer'; call: number; plan?: Plan; recording?: Run; error?: string };
+  | { type: 'answer'; call: number; plan?: Plan; recording?: Run; on?: string; error?: string };

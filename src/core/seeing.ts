@@ -1,8 +1,9 @@
-/* Seeing models that need no downloads, plus the shared steps after any seeing model. */
+/* The list of seeing models, plus the shared steps after any seeing model. */
+import { CAMERA_MODELS } from './camera-models';
 import { toLocal, toWorld, lerp } from './math';
-import type { OptionSpec, Point, Pose, Scene, SeeingModel, SeenObject } from './types';
-
-export const option = (key: string, label: string, min: number, max: number, step: number, value: number, unit: string, help: string): OptionSpec => ({ key, label, min, max, step, value, unit, help });
+import { option } from './option';
+import { blockedPatches } from './pixels';
+import type { Point, Pose, Scene, SeeingModel, SeenObject } from './types';
 
 export const SEEING: SeeingModel[] = [
   {
@@ -19,6 +20,7 @@ export const SEEING: SeeingModel[] = [
     ],
     see: (frame, opt) => ({ objects: cluster(frame.lidar!.points, r => 0.9 + (r * 2 * Math.PI * 1.6) / frame.lidar!.beams, opt.minPoints) }),
   },
+  ...CAMERA_MODELS,
 ];
 
 /** Group a sweep of points into boxes: split where neighbours are far apart, then fit each group. */
@@ -42,8 +44,8 @@ function cluster(points: Point[], gap: (range: number) => number, minPoints: num
   });
 }
 
-/** Put the answers of several seeing models into one Scene. */
-export function merge(parts: Partial<Scene>[]): Scene {
+/** Put the answers of several seeing models into one Scene. `fill` adds unnamed things that block the free road. */
+export function merge(parts: Partial<Scene>[], fill = true): Scene {
   const objects: SeenObject[] = [];
   for (const o of parts.flatMap(p => p.objects ?? []).sort((a, b) => b.confidence - a.confidence)) {
     const twin = objects.find(q => Math.abs(q.x - o.x) < (q.length + o.length) * 0.4 && Math.abs(q.y - o.y) < (q.width + o.width) * 0.4);
@@ -54,6 +56,11 @@ export function merge(parts: Partial<Scene>[]): Scene {
   let free_road = grids[0] ?? null;
   // Where two models disagree, only ground that both call free counts.
   for (const g of grids.slice(1)) if (free_road && g.nx === free_road.nx && g.ny === free_road.ny) free_road = { ...free_road, data: free_road.data.map((v, i) => v & g.data[i]) };
+  // A gap in the free road with nothing named there is still something to avoid.
+  if (free_road && fill) for (const o of blockedPatches(free_road, lanes)) {
+    const named = objects.some(q => q.x + q.length / 2 > o.x - 3 && q.x - q.length / 2 < o.x + 3 && Math.abs(q.y - o.y) < (q.width + o.width) / 2 + 0.3);
+    if (!named) objects.push(o);
+  }
   return { objects, lanes, free_road };
 }
 
@@ -66,25 +73,26 @@ export class Tracker {
     for (const o of found) {
       // Follow the face the sensor can see; the far end is a guess.
       const ahead = o.x > 0, face = toWorld(pose, o.x + ((ahead ? -1 : 1) * o.length) / 2, o.y);
+      const [ex, ey] = o.spread ?? [0, 0];
       let best: Track | null = null, bd = 1;
       for (const t of free) {
-        const d = Math.max(Math.abs(faceX(t, ahead) - face[0]) / (2.5 + o.length * 0.15), Math.abs(t.y.pos - face[1]) / (1.6 + o.width * 0.25));
+        const d = Math.max(Math.abs(faceX(t, ahead) - face[0]) / (2.5 + o.length * 0.15 + 2 * ex), Math.abs(t.y.pos - face[1]) / (1.6 + o.width * 0.25 + ey));
         if (d < bd) { bd = d; best = t; }
       }
-      const R = 0.02;
+      const R = 0.02 + ex * ex, Ry = 0.02 + ey * ey;
       if (best) {
         free.delete(best);
         if (best.ahead !== ahead) { best.x.pos = face[0]; best.ahead = ahead; } else correct(best.x, face[0], R);
-        correct(best.y, face[1], R + 0.02);
+        correct(best.y, face[1], Ry + 0.02);
         best.length = Math.max(o.length, best.length * 0.97); best.width = lerp(best.width, o.width, 0.4);
         best.hits++; best.unseen = 0; best.confidence = o.confidence; if (o.kind !== 'unknown') best.kind = o.kind;
-      } else this.tracks.push({ x: { pos: face[0], vel: 0, pp: R, pv: 0, vv: 60 }, y: { pos: face[1], vel: 0, pp: R, pv: 0, vv: 4 }, ahead, length: o.length, width: o.width, kind: o.kind, hits: 1, unseen: 0, confidence: o.confidence });
+      } else this.tracks.push({ x: { pos: face[0], vel: 0, pp: R, pv: 0, vv: 60 }, y: { pos: face[1], vel: 0, pp: Ry, pv: 0, vv: 4 }, ahead, length: o.length, width: o.width, kind: o.kind, hits: 1, unseen: 0, confidence: o.confidence });
     }
     this.tracks = this.tracks.filter(t => t.unseen <= (t.hits < 3 ? 0.15 : memory));
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
     return this.tracks.filter(t => t.hits > 1).map(t => {
       const [x, y] = toLocal(pose, t.x.pos + ((t.ahead ? 1 : -1) * t.length) / 2, t.y.pos);
-      const vx = t.hits > 4 ? sure(t.x, 1.2) : 0, vy = t.hits > 4 && t.width < 1.4 ? sure(t.y, 0.5) : 0;
+      const vx = t.hits > 4 ? sure(t.x, 1.2) : 0, vy = t.hits > 4 && t.width < 1.4 ? sure(t.y, 0.5, t.kind === 'person' ? 1 : 2) : 0;
       return { kind: t.kind, x, y, heading: -pose.heading, length: t.length, width: t.width, vx: c * vx + s * vy, vy: -s * vx + c * vy, confidence: t.confidence, remembered: t.unseen > 0.05 };
     });
   }
@@ -92,8 +100,8 @@ export class Tracker {
 interface Axis { pos: number; vel: number; pp: number; pv: number; vv: number }
 interface Track { x: Axis; y: Axis; ahead: boolean; length: number; width: number; kind: SeenObject['kind']; hits: number; unseen: number; confidence: number }
 const faceX = (t: Track, ahead: boolean) => (ahead === t.ahead ? t.x.pos : t.x.pos + (t.ahead ? 1 : -1) * t.length);
-/** Report a speed only when it is clearly not zero. */
-const sure = (a: Axis, floor: number) => (Math.abs(a.vel) > Math.max(floor, 2 * Math.sqrt(a.vv)) ? a.vel : 0);
+/** Report a speed only when it is clearly not zero. People do walk, so they need less proof. */
+const sure = (a: Axis, floor: number, proof = 2) => (Math.abs(a.vel) > Math.max(floor, proof * Math.sqrt(a.vv)) ? a.vel : 0);
 function predict(a: Axis, dt: number) {
   a.pos += a.vel * dt; a.pp += 2 * dt * a.pv + dt * dt * a.vv + 0.002; a.pv += dt * a.vv; a.vv += 0.25 * dt + 0.02;
 }

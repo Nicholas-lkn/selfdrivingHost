@@ -1,8 +1,14 @@
 /* Runs simulations on request. Used inside the worker, or on the page if workers are blocked. */
 import { Explainer } from '../core/explain';
 import { Sim } from '../core/sim';
+import type { SimHooks } from '../core/sim';
+import { CarCamera } from '../view/camera';
+import { paintPicture } from '../view/picture';
+import { addNetwork, speeds } from './networks';
 import type { FromEngine, ToEngine } from './protocol';
 
+let camera: CarCamera | null = null;
+const hooks: SimHooks = { camera: world => (camera ??= new CarCamera()).see(world), picture: paintPicture };
 const breathe = () => new Promise<void>(r => setTimeout(r, 0));
 
 export function createHost(send: (m: FromEngine) => void) {
@@ -19,7 +25,7 @@ export function createHost(send: (m: FromEngine) => void) {
       const { run } = me.sim, ticks = run.ticks.length, thoughts = run.thoughts.length, began = performance.now();
       while (!me.sim.done && me.sim.world.time < me.until && performance.now() - began < 25) await me.sim.step();
       if (live !== me) break;
-      send({ type: 'grew', run: me.id, growth: { ticks: run.ticks.slice(ticks), thoughts: run.thoughts.slice(thoughts), stats: { ...run.stats }, setups: run.setups, outcome: run.outcome, hit: run.hit, error: run.error } });
+      send({ type: 'grew', run: me.id, growth: { ticks: run.ticks.slice(ticks), thoughts: run.thoughts.slice(thoughts), stats: { ...run.stats }, setups: run.setups, outcome: run.outcome, hit: run.hit, error: run.error, speeds: { ...speeds } } });
       await breathe();
     }
     me.busy = false;
@@ -27,16 +33,18 @@ export function createHost(send: (m: FromEngine) => void) {
 
   return (m: ToEngine) => {
     if (m.type === 'start') {
-      const sim = new Sim(m.config);
+      const sim = new Sim(m.config, hooks);
       live = { id: m.run, sim, until: 0, busy: false };
       send({ type: 'begun', run: m.run, recording: structuredClone(sim.run) });
     } else if (m.type === 'until') {
       if (live?.id === m.run) { live.until = m.time; void advance(); }
     } else if (m.type === 'swap') {
       if (live?.id === m.run) live.sim.swap(m.setup);
+    } else if (m.type === 'network') {
+      addNetwork(m.id, m.model, m.wasm).then(on => send({ type: 'answer', call: m.call, on }), e => send({ type: 'answer', call: m.call, error: String(e instanceof Error ? e.message : e) }));
     } else {
       const work = async () => {
-        if (m.type === 'headless') return { recording: await new Sim(m.config).finish() };
+        if (m.type === 'headless') return { recording: await new Sim(m.config, hooks).finish() };
         if (explaining?.key !== m.key) {
           if (!m.recording) throw new Error('That run is no longer loaded.');
           explaining = { key: m.key, explainer: new Explainer(m.recording) };

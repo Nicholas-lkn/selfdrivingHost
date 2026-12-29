@@ -5,7 +5,7 @@ import { drive } from './drive';
 import { lidar, SCENARIOS, World } from './world';
 import { merge, SEEING, Tracker } from './seeing';
 import { DECIDING } from './deciding';
-import type { CameraImage, Car, DecidingModel, Frame, Memory, Options, Plan, Point, Run, RunConfig, Scene, SeeingModel, Setup, Thought } from './types';
+import type { CameraImage, Car, DecidingModel, Frame, Marks, Memory, Options, Plan, Point, Run, RunConfig, Scene, Seen, SeeingModel, Setup, Thought } from './types';
 
 export const RUN_VERSION = 1;
 export const TICK = 0.05, THINK_EVERY = 2;
@@ -16,6 +16,8 @@ export const decidingModel = (id: string) => DECIDING.find(m => m.id === id);
 export const defaults = (m: { options: { key: string; value: number }[] }): Options => Object.fromEntries(m.options.map(o => [o.key, o.value]));
 export const optionsFor = (m: SeeingModel | DecidingModel, setup: Setup): Options => ({ ...defaults(m), ...setup.options[m.id] });
 export const isMixed = (run: Run) => run.setups.length > 1;
+/** The networks a setup has to download. */
+export const networksFor = (setup: Setup) => setup.seeing.flatMap(id => seeingModel(id)?.network ?? []);
 /** What the chosen decider needs that no chosen seeing model provides. */
 export function missing(setup: Setup) {
   const has = new Set(setup.seeing.flatMap(id => seeingModel(id)?.provides ?? []));
@@ -25,6 +27,8 @@ export function missing(setup: Setup) {
 export interface SimHooks {
   /** Draws what the car's camera sees. Needed only by camera models. */
   camera?: (world: World) => CameraImage | Promise<CameraImage>;
+  /** Turns the picture and what was marked in it into something to show. */
+  picture?: (image: CameraImage, marks: Marks[]) => Promise<Blob>;
 }
 
 export class Sim {
@@ -65,21 +69,21 @@ export class Sim {
     const models = setup.seeing.map(id => { const m = seeingModel(id); if (!m) throw new Error(`There is no seeing model called "${id}".`); return m; });
     const decider = decidingModel(setup.deciding);
     if (!decider) throw new Error(`There is no deciding model called "${setup.deciding}".`);
-    const scene = await this.look(models, car, index);
+    const { scene, picture } = await this.look(models, car, index);
     const memory = (this.memories['decide:' + decider.id] ??= {});
     const plan = await decideOnce(decider, scene, car, w.time, optionsFor(decider, setup), memory, this.config.seed, index);
-    const thought: Thought = { t: w.time, actsAt: w.time + (setup.seeDelay + setup.decideDelay) / 1000, pose: car, scene, plan: slim(plan), setup: run.setups.length - 1 };
+    const thought: Thought = { t: w.time, actsAt: w.time + (setup.seeDelay + setup.decideDelay) / 1000, pose: car, scene, plan: slim(plan), setup: run.setups.length - 1, ...(picture && { picture }) };
     run.thoughts.push(thought);
     this.waiting.push(thought);
     this.scoreReaction(thought);
   }
 
-  private async look(models: SeeingModel[], car: Car, index: number): Promise<Scene> {
+  private async look(models: SeeingModel[], car: Car, index: number): Promise<{ scene: Scene; picture?: Blob }> {
     const { world: w, setup } = this, seed = this.config.seed;
     const uses = (s: string) => models.some(m => m.sensors.includes(s as any));
     const base: Frame = { time: w.time, speed: car.speed, steering: car.steer, odometer: { x: car.x, y: car.y, heading: car.heading } };
     if (uses('camera')) { if (!this.hooks.camera) throw new Error('This run needs the car camera, which is not available here.'); base.camera = await this.hooks.camera(w); }
-    const parts: Partial<Scene>[] = [];
+    const parts: Seen[] = [];
     let exact = false;
     for (const [k, m] of models.entries()) {
       const opt = optionsFor(m, setup), random = makeRng(mixSeed(seed, 2, index, k)), frame = { ...base };
@@ -88,11 +92,12 @@ export class Sim {
       parts.push(await m.see(frame, opt, (this.memories['see:' + m.id] ??= {}), random));
       exact ||= !!m.exact;
     }
+    const picture = base.camera && (await this.hooks.picture?.(base.camera, parts.map(p => p.marks ?? {})));
     // Perfect sight already knows every object and its speed, so nothing needs following.
-    if (exact) return merge(parts.filter((_, k) => models[k].exact));
+    if (exact) return { scene: merge(parts.filter((_, k) => models[k].exact), false), picture };
     const scene = merge(parts);
     scene.objects = this.tracker.update(scene.objects, car, TICK * THINK_EVERY);
-    return scene;
+    return { scene, picture };
   }
 
   /** Move the world on by one tick. */
