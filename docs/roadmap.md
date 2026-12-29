@@ -15,6 +15,7 @@ One pull request per feature, in this order.
 | Space around recognized things, an emergency brake, and planners that know how slowly the car turns | #10 |
 | See the code behind every built-in model, and what it computes step by step | #11 |
 | End-to-end: one trained network that sees and decides | #13 |
+| New look based on road signs, and a workspace that fits one window | #9 |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
 

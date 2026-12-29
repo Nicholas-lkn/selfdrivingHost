@@ -3,11 +3,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { isMixed } from '../core/sim';
 import { SCENARIOS } from '../core/world';
 import type { Run } from '../core/types';
+import { SEEN } from '../view/colors';
+import { Footprint, plan, StreetPlan } from './street-plan';
 import { deleteRun, listRuns, storageWorks } from './store';
 import { changes, setupName, statsOf } from './words';
 
-const COLORS = ['#D6FF3F', '#2FD0FF', '#FF9385', '#C9A6FF', '#FFD166'];
-const S = 10, X = (x: number) => (x + 4) * S, Y = (y: number) => (8.5 - y) * S;
+const COLORS = ['#D6FF3F', '#5CE1F2', '#FF9A85', '#FFB3D9', '#FFC24D'];
+const { x: X, y: Y } = plan;
 const tickAt = (r: Run, t: number) => r.ticks[Math.min(r.ticks.length - 1, Math.round(t / 0.05))];
 /** The first moment two runs are more than a metre apart sideways at the same place on the road. */
 function splitAt(a: Run, b: Run) {
@@ -37,18 +39,14 @@ export function Runs({ scenario, active, onOpen }: { scenario: string; active: b
       </tr>)}</tbody></table></div>
     {picked.length > 0 && <section class="card">
       <h2>Paths drawn together</h2>
-      <div class="scroll"><svg class="map" viewBox={`0 0 ${98 * S} ${17 * S}`} role="img" aria-label="The street from above, with the path each run took">
-        <rect width="100%" height="100%" fill="#62626E" /><rect width="100%" height={0.3 * S} fill="#B4AFA8" /><rect y={16.7 * S} width="100%" height={0.3 * S} fill="#B4AFA8" />
-        {[5.25, -5.25].map(y => <line x1="0" x2="100%" y1={Y(y)} y2={Y(y)} stroke="#ECE9E0" stroke-width="1.4" />)}
-        {[1.75, -1.75].map(y => <line x1="0" x2="100%" y1={Y(y)} y2={Y(y)} stroke="#ECE9E0" stroke-width="1.4" stroke-dasharray="26 34" />)}
-        <line x1={X(88)} x2={X(88)} y1={Y(5.25)} y2={Y(-5.25)} stroke="#FFF9EC" stroke-width="5" stroke-dasharray="6 6" />
-        {picked[0].actors.map(a => { const slot = picked[0].actors.filter(q => !q.parked).indexOf(a), [x, y] = slot < 0 ? [a.x, a.y] : tickAt(picked[0], t).actors[slot]; return <rect key={a.id} x={X(x - a.length / 2)} y={Y(y + a.width / 2)} width={a.length * S} height={a.width * S} rx="4" fill={a.parked ? '#8D8D9A' : a.kind === 'person' || a.kind === 'cyclist' ? '#FF4FA3' : '#F1EFEA'} stroke="#23232C" />; })}
-        {split !== null && <><line x1={X(split)} x2={X(split)} y1="4" y2={17 * S - 4} stroke="#FFF9EC" stroke-width="1.5" stroke-dasharray="4 5" /><text x={X(split) + 6} y="17" fill="#FFF9EC" font-size="13">Where they split</text></>}
+      <div class="scroll"><StreetPlan wide label="The street from above, with the path each run took">
+        {picked[0].actors.map(a => { const slot = picked[0].actors.filter(q => !q.parked).indexOf(a), [x, y] = slot < 0 ? [a.x, a.y] : tickAt(picked[0], t).actors[slot]; return <Footprint key={a.id} x={x} y={y} length={a.length} width={a.width} fill={a.parked ? '#8F9799' : SEEN[a.kind]} />; })}
+        {split !== null && <><line x1={X(split)} x2={X(split)} y1="4" y2={plan.height - 4} stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="4 5" /><text x={X(split) + 6} y="51" fill="#FFFFFF" font-size="13">Where they split</text></>}
         {picked.map(r => <polyline key={r.id} fill="none" stroke={colorOf(r)} stroke-width="4" stroke-linejoin="round" points={r.ticks.filter((_, i) => i % 4 === 0 || i === r.ticks.length - 1).map(k => `${X(k.car.x).toFixed(1)},${Y(k.car.y).toFixed(1)}`).join(' ')} />)}
-        {picked.map(r => { const k = tickAt(r, t).car; return <rect key={r.id} x={-23} y={-9.5} width={46} height={19} rx="6" fill={colorOf(r)} stroke="#23232C" stroke-width="2" transform={`translate(${X(k.x)} ${Y(k.y)}) rotate(${(-k.heading * 180) / Math.PI})`} />; })}
-      </svg></div>
-      <div class="slider"><div><label for="together">Replay together</label><output for="together">{t.toFixed(1)} s</output></div><input id="together" type="range" min={0} max={longest} step={0.05} value={t} onInput={e => setTime(+e.currentTarget.value)} /></div>
-      {picked.length > 1 && <p>{split === null ? 'These runs took almost the same path.' : `They split ${split.toFixed(0)} m into the street.`}{new Set(picked.map(r => r.config.seed)).size > 1 && ' Their seeds differ, so the street is not quite the same in each. Grey and white objects are from the first run.'}</p>}
+        {picked.map(r => { const k = tickAt(r, t).car; return <rect key={r.id} x={-23} y={-9.5} width={46} height={19} rx="6" fill={colorOf(r)} stroke="#1B211F" stroke-width="2" transform={`translate(${X(k.x)} ${Y(k.y)}) rotate(${(-k.heading * 180) / Math.PI})`} />; })}
+      </StreetPlan></div>
+      <div class="slider"><label for="together">Replay together</label><output for="together">{t.toFixed(1)} s</output><input id="together" type="range" min={0} max={longest} step={0.05} value={t} onInput={e => setTime(+e.currentTarget.value)} /></div>
+      {picked.length > 1 && <p>{split === null ? 'These runs took almost the same path.' : `They split ${split.toFixed(0)} m into the street.`}{new Set(picked.map(r => r.config.seed)).size > 1 && ' Their seeds differ, so the street is not quite the same in each. Everything in the way is drawn from the first run.'}</p>}
     </section>}
     {!storageWorks() && <p class="warning">This browser will not let the page store anything, so these runs are lost when you close it.</p>}
   </main>;

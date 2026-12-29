@@ -19,7 +19,7 @@ export function CodeView({ kind, id, setup, onPython, onClose }: Reader & { setu
   const model = (kind === 'deciding' ? decidingModel : seeingModel)(id, setup)!, now = optionsFor(model, setup);
   return <>
     <Card title={`How ${model.name} works`}>
-      {'formula' in model && <p class="bright"><code>{model.formula}</code></p>}
+      {'formula' in model && <code class="formula">{model.formula}</code>}
       {error && <p class="warning" role="alert">{error}</p>}
       {read && <ol class="how">{read.steps.map(s => <li key={s}>{s}</li>)}</ol>}
       <div class="row">
