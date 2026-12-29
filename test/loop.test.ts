@@ -33,4 +33,9 @@ describe('scoring', () => {
     const r = await drive('truck', setup('imitate'));
     expect(r.hit).toBe('truck'); expect(r.stats.closest).toBe(0); expect(r.stats.hitSpeed).toBeGreaterThan(0);
   });
+  it('scores recognition: perfect sight gets everything, lidar finds things but cannot name them', async () => {
+    const perfect = (await drive('mixed', setup('sample'))).stats.recognition!, lidar = (await drive('mixed', setup('sample', { seeing: ['lidar'] }))).stats.recognition!;
+    expect(perfect.inView).toBeGreaterThan(50); expect(perfect.found).toBe(perfect.inView); expect(perfect.named / perfect.found).toBeGreaterThan(0.98); expect(perfect.invented).toBe(0);
+    expect(lidar.found).toBeGreaterThan(lidar.inView / 2); expect(lidar.named).toBe(0);
+  });
 });

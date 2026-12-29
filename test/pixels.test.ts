@@ -47,6 +47,10 @@ describe('camera models', () => {
     const rows = new Float32Array([100, 300, 200, 360, 0.8, 7, 102, 301, 201, 361, 0.4, 2, 10, 200, 60, 260, 0.9, 62, 300, 300, 320, 350, 0.1, 0]);
     expect(readBoxes(rows, lens, 0.25).map(b => [b.label, b.top])).toEqual([['truck', 160]]);
   });
+  it('joins a person and a bicycle into one cyclist', () => {
+    const rows = new Float32Array([300, 280, 330, 340, 0.7, 0, 298, 320, 332, 370, 0.5, 1, 400, 280, 420, 340, 0.6, 0]);
+    expect(readBoxes(rows, lens, 0.25).map(b => [b.kind, b.top, b.bottom])).toEqual([['cyclist', 140, 230], ['person', 140, 200]]);
+  });
   it('drive on what the networks say, and stop with a clear message without a camera', async () => {
     useRuntime(async () => [new Float32Array(1800)]);
     const s = setup('sample', { seeing: ['yolo'] }), camera = () => ({ ...lens, pixels: new Uint8ClampedArray(640 * 360 * 4) });

@@ -33,8 +33,8 @@ export function Plates({ setup }: { setup: Setup }) {
 export function KeyRow({ setup }: { setup: Setup }) {
   const has = new Set(setup.seeing.flatMap(id => seeingModel(id)?.provides ?? [])), exact = setup.seeing.some(id => seeingModel(id)?.exact), named = exact || setup.seeing.includes('yolo'), vague = !exact && (setup.seeing.includes('lidar') || has.has('free_road'));
   const keys: [string, string][] = [];
-  if (named) keys.push(['Car', SEEN.car], ['Truck or van', SEEN.truck], ['Person', SEEN.person]);
-  if (exact) keys.push(['Barrier', SEEN.barrier]);
+  if (named) keys.push(['Car', SEEN.car], ['Truck or van', SEEN.truck], ['Person', SEEN.person], ['Cyclist', SEEN.cyclist]);
+  if (exact) keys.push(['Barrier or cargo', SEEN.barrier]);
   if (vague) keys.push(['Something, type unknown', SEEN.unknown]);
   if (has.has('lanes')) keys.push(['Lane line', LANE]);
   if (has.has('free_road')) keys.push(['Free road', FREE]);

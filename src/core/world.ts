@@ -7,7 +7,7 @@ import type { Actor, Car, Grid, Kind, Lane, Point, Scene } from './types';
 type Spread = number | [number, number];
 interface ActorSpec {
   kind: Exclude<Kind, 'unknown'>; x: Spread; y: Spread;
-  /** Drives along its lane at this speed and brakes for a car in the way. */
+  /** Drives or rides along its lane at this speed and brakes for a car in the way. */
   drives?: number;
   /** Walks across at `speed` once the car has passed `when`, until it reaches `until`. */
   walks?: { speed: Spread; when: Spread; until: number };
@@ -27,11 +27,23 @@ export const SCENARIOS: Scenario[] = [
   { id: 'works', name: 'Road works', goal: 88, hazard: 0,
     about: 'Two barriers force a move right, then a move all the way left.',
     actors: [{ kind: 'barrier', x: 34, y: 1.95 }, { kind: 'barrier', x: [62, 66], y: -1.95 }] },
+  { id: 'crossing', name: 'Busy crossing', goal: 88, hazard: 0,
+    about: 'Three people cross at different speeds, from both sides. The car has to notice every one of them.',
+    actors: [{ kind: 'person', x: [42, 43], y: -5.4, walks: { speed: [1.2, 1.5], when: [12, 15], until: 6.6 } }, { kind: 'person', x: [44.5, 45.5], y: 5.4, walks: { speed: [1, 1.4], when: [14, 18], until: -6.6 } }, { kind: 'person', x: [43.5, 44.5], y: -5.8, walks: { speed: [1.5, 1.9], when: [24, 28], until: 6.6 } }] },
+  { id: 'cyclist', name: 'Slow cyclist', goal: 88, hazard: 0,
+    about: 'A cyclist rides ahead in the same lane, and a van is parked further on. Passing means knowing how fast the cyclist moves.',
+    actors: [{ kind: 'cyclist', x: [20, 23], y: [-0.3, 0.3], drives: 3 }, { kind: 'van', x: [58, 62], y: -3.4 }] },
+  { id: 'cargo', name: 'Lost cargo', goal: 88, hazard: 0,
+    about: 'Boxes have fallen off a truck. Detectors only name what they were taught, and nobody taught them this.',
+    actors: [{ kind: 'cargo', x: [40, 43], y: [-0.4, 0.4] }, { kind: 'cargo', x: [58, 61], y: 3.4 }, { kind: 'truck', x: 76, y: 3.5 }] },
+  { id: 'mixed', name: 'Mixed street', goal: 88, hazard: 0,
+    about: 'A car, a van and a truck stand in different lanes, with a person walking between them. A good test of naming things right.',
+    actors: [{ kind: 'car', x: [30, 32], y: -3.5 }, { kind: 'van', x: [46, 48], y: 0 }, { kind: 'truck', x: [66, 68], y: 3.4 }, { kind: 'person', x: 56, y: 5.6, walks: { speed: [1, 1.3], when: [30, 34], until: -6.6 } }] },
 ];
-const SIZE: Record<string, [number, number, number]> = { truck: [8, 2.5, 3.3], van: [5.4, 2.1, 2.3], car: [4.5, 1.85, 1.5], person: [0.6, 0.6, 1.75], barrier: [0.8, 6.6, 1.05] };
+const SIZE: Record<string, [number, number, number]> = { truck: [8, 2.5, 3.3], van: [5.4, 2.1, 2.3], car: [4.5, 1.85, 1.5], person: [0.6, 0.6, 1.75], cyclist: [1.8, 0.6, 1.7], cargo: [1.3, 1.8, 1.1], barrier: [0.8, 6.6, 1.05] };
 const PAINT = ['#C2473F', '#EDEDED', '#3F4A58', '#3E7CB8', '#8D969E'];
 
-interface Mover extends Actor { drives?: number; walks?: { speed: number; when: number; until: number } }
+interface Mover extends Actor { drives?: number; walks?: { speed: number; when: number; until: number; way: 1 | -1 } }
 
 export class World {
   actors: Mover[]; car: Car; time = 0; hazard: Mover;
@@ -39,13 +51,13 @@ export class World {
     const r = makeRng(mixSeed(seed, 1)), pick = (s: Spread) => (typeof s === 'number' ? s : r.range(s[0], s[1]));
     const make = (kind: Exclude<Kind, 'unknown'>, x: number, y: number, parked: boolean): Mover => {
       const [length, width, height] = SIZE[kind];
-      const color = kind === 'car' ? PAINT[Math.floor(r() * PAINT.length)] : kind === 'person' ? '#8C3B4A' : kind === 'barrier' ? '#E2571A' : '#F1EFEA';
+      const color = kind === 'car' ? PAINT[Math.floor(r() * PAINT.length)] : kind === 'person' ? ['#8C3B4A', '#2F5D8C', '#C98A2B'][Math.floor(Math.abs(x)) % 3] : kind === 'cyclist' ? '#D08A1E' : kind === 'cargo' ? '#B98A5A' : kind === 'barrier' ? '#E2571A' : '#F1EFEA';
       return { id: 0, kind, x, y, vx: 0, vy: 0, length, width, height, color, parked };
     };
     this.actors = scenario.actors.map(a => {
       const m = make(a.kind, pick(a.x), pick(a.y), false);
       if (a.drives) { m.drives = a.drives; m.vx = a.drives; }
-      if (a.walks) m.walks = { speed: pick(a.walks.speed), when: pick(a.walks.when), until: a.walks.until };
+      if (a.walks) m.walks = { speed: pick(a.walks.speed), when: pick(a.walks.when), until: a.walks.until, way: a.walks.until > m.y ? 1 : -1 };
       return m;
     });
     for (const s of [1, -1]) for (let x = -18; x < 108; x += 6.3) if (r() > 0.16) this.actors.push(make('car', x + r.range(-0.4, 0.4), s * 6.75, true));
@@ -58,8 +70,9 @@ export class World {
     for (const o of this.actors) {
       if (o.parked) continue;
       if (o.walks) {
-        if (!o.vy && e.x > o.walks.when && o.y < o.walks.until) o.vy = o.walks.speed;
-        if (o.y > o.walks.until) o.vy = 0;
+        const arrived = (o.walks.until - o.y) * o.walks.way <= 0;
+        if (!o.vy && e.x > o.walks.when && !arrived) o.vy = o.walks.speed * o.walks.way;
+        if (arrived) o.vy = 0;
       }
       if (o.drives) {
         let want = o.drives;

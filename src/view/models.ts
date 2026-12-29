@@ -54,7 +54,19 @@ export function actorModel(a: Actor): THREE.Object3D {
     const n = 11, planks = [0.38, 0.75].flatMap(z => Array.from({ length: n }, (_, i) => block([0, -w / 2 + (w / n) * (i + 0.5), z, 0.12, w / n, 0.28, i % 2 ? '#F6F3EC' : a.color])));
     return build([...planks, ...[-0.42, 0, 0.42].map(k => block([0, k * w, 0, 0.7, 0.12, 0.1, '#4A4A52'])), ...[-0.42, 0, 0.42].map(k => block([0, k * w, 0, 0.1, 0.1, 1.05, '#4A4A52'])), block([0, -w * 0.42, 1.05, 0.16, 0.16, 0.18, '#FFB42E']), block([0, w * 0.42, 1.05, 0.16, 0.16, 0.18, '#FFB42E'])], false);
   }
+  if (a.kind === 'cargo') return build(CRATES.map(([x, y, z, s]) => block([x * l, y * w, z * h, s * w * 0.8, s * w, s * h * 1.1, z ? '#CFA06E' : a.color])));
+  if (a.kind === 'cyclist') return cyclistModel(a);
   return personModel(a.color);
+}
+/** Where the fallen boxes lie: along, across, up, size. Shared with the camera's street. */
+export const CRATES: [number, number, number, number][] = [[-0.1, -0.24, 0, 0.5], [0.12, 0.26, 0, 0.46], [0, 0, 0.55, 0.4]];
+function cyclistModel(a: Actor) {
+  const g = build([-1, 1].map(s => paint(new THREE.TorusGeometry(0.33, 0.035, 8, 24).rotateX(Math.PI / 2).translate(s * 0.54, 0, 0.36), '#26262C')).concat([
+    block([0, 0, 0.62, 0.9, 0.05, 0.06, '#3E7CB8']), block([-0.22, 0, 0.36, 0.05, 0.05, 0.55, '#3E7CB8']), block([0.46, 0, 0.4, 0.05, 0.05, 0.62, '#3E7CB8']), block([0.46, 0, 1.0, 0.06, 0.5, 0.05, '#26262C'])]), false);
+  const rider = personModel(a.color); rider.position.set(-0.2, 0, 0.12); rider.rotation.y = 0.28;
+  rider.getObjectByName('legA')!.rotation.y = -0.7; rider.getObjectByName('legB')!.rotation.y = -0.15;
+  g.add(rider);
+  return g;
 }
 function personModel(shirt: string) {
   const g = build([paint(new THREE.CapsuleGeometry(0.2, 0.42, 4, 10).rotateX(Math.PI / 2).scale(0.8, 1.05, 1).translate(0, 0, 1.13), shirt), paint(new THREE.SphereGeometry(0.135, 14, 10).translate(0, 0, 1.62), '#C98F6B'), paint(new THREE.SphereGeometry(0.142, 14, 8, 0, 7, 0, 1.5).rotateX(Math.PI / 2).translate(-0.02, 0, 1.64), '#33251F')], false);

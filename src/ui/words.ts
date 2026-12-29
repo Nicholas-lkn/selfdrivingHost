@@ -1,5 +1,6 @@
 /* Turning numbers and setups into short text. */
 import { decidingModel, optionsFor, seeingModel } from '../core/sim';
+import { SCENARIOS } from '../core/world';
 import type { Run, Setup } from '../core/types';
 
 export const setupName = (s: Setup) => `${s.seeing.map(id => seeingModel(id)?.name ?? id).join(' + ') || 'Nothing'}, ${decidingModel(s.deciding)?.name ?? s.deciding}`;
@@ -14,14 +15,15 @@ export function changes(s: Setup) {
 }
 export interface Stat { name: string; value: string; note: string; bad: boolean }
 export function statsOf(run: Run): Stat[] {
-  const s = run.stats, hit = run.outcome === 'hit', stuck = run.outcome === 'stuck', what = run.actors.find(a => !a.parked)?.kind;
+  const s = run.stats, hit = run.outcome === 'hit', stuck = run.outcome === 'stuck', scenario = SCENARIOS.find(q => q.id === run.config.scenario);
   const total = s.visibleAt !== null && s.respondedAt !== null ? s.respondedAt - s.visibleAt : null, see = s.visibleAt !== null && s.seenAt !== null ? s.seenAt - s.visibleAt : null;
-  const hazard = run.config.scenario === 'person' ? 'person' : what ?? 'hazard';
+  const hazard = run.actors[scenario?.hazard ?? 0]?.kind ?? 'hazard', r = s.recognition, share = (a: number, b: number) => Math.round((100 * a) / Math.max(1, b)) + '%';
   return [
     { name: 'Safety', value: hit ? '0 m' : s.closest >= 9 ? 'Clear' : s.closest.toFixed(1) + ' m', note: hit ? `Hit the ${run.hit} at ${(s.hitSpeed ?? 0).toFixed(1)} m/s` : s.closest >= 9 ? 'nothing near yet' : `closest pass, ${s.closestTo}`, bad: hit },
     { name: 'Comfort', value: s.swerve.toFixed(1) + ' m/s²', note: `hardest swerve, braked at ${Math.max(0, s.brake).toFixed(1)}`, bad: s.swerve > 5 },
     run.outcome === 'finished' ? { name: 'Progress', value: s.time.toFixed(1) + ' s', note: 'to finish', bad: false }
       : { name: 'Progress', value: `${Math.min(s.goal, s.distance).toFixed(0)} of ${s.goal} m`, note: hit ? 'then it crashed' : stuck ? 'then it got stuck' : 'driven so far', bad: hit || stuck },
     { name: 'Reaction time', value: total === null ? (run.outcome ? 'None' : '...') : total.toFixed(1) + ' s', note: s.visibleAt === null ? `the ${hazard} is not in view yet` : see === null ? `has not seen the ${hazard}` : total === null ? `saw the ${hazard}, no response yet` : `${see.toFixed(1)} s see + ${(total - see).toFixed(1)} s decide`, bad: total === null && !!run.outcome },
+    ...(r ? [{ name: 'Recognition', value: r.inView ? share(r.found, r.inView) : '...', note: r.found ? `of things in view found, ${share(r.named, r.found)} named right${r.invented ? `, ${r.invented} false alarm${r.invented > 1 ? 's' : ''}` : ''}` : 'of things in view found', bad: r.inView > 0 && r.found < r.inView / 2 }] : []),
   ];
 }

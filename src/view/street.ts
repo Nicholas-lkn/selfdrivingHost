@@ -6,7 +6,7 @@ import { FREE, LANE, LIME, SEEN } from './colors';
 import { actorModel, egoModel, finishModel, streetModel } from './models';
 import { Boxes, Ribbons } from './overlay';
 
-const HEIGHT: Record<Kind, number> = { car: 1.5, truck: 3.3, van: 2.3, person: 1.8, barrier: 1.1, unknown: 1.5 };
+const HEIGHT: Record<Kind, number> = { car: 1.5, truck: 3.3, van: 2.3, person: 1.8, cyclist: 1.75, barrier: 1.1, cargo: 1.15, unknown: 1.5 };
 const OURS = 1, THEIRS = 2;     // layers: only in the main view, only in the car's view
 
 /** Something to look at in place of the live plan, such as one step of an explanation. */
@@ -65,7 +65,7 @@ export class StreetView {
     this.run = run; this.drawn = null;
     this.stage.clear();
     let slot = 0;
-    this.actors = run.actors.map(a => { const model = actorModel(a); model.position.set(a.x, a.y, 0); this.stage.add(model); return { model, slot: a.parked ? -1 : slot++, walks: a.kind === 'person' }; });
+    this.actors = run.actors.map(a => { const model = actorModel(a); model.position.set(a.x, a.y, 0); if (a.kind === 'person') model.rotation.z = a.y < 0 ? Math.PI / 2 : -Math.PI / 2; this.stage.add(model); return { model, slot: a.parked ? -1 : slot++, walks: a.kind === 'person' }; });
     this.stage.add(finishModel(run.stats.goal));
   }
   /** Draw the moment t. Returns false when there is nothing to draw yet. */
@@ -82,7 +82,7 @@ export class StreetView {
       model.position.x = mix(p[0], q[0]); model.position.y = mix(p[1], q[1]);
       if (walks) {
         const moving = Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-4, swing = moving ? Math.sin(t * 9) * 0.55 : 0;
-        model.rotation.z = Math.PI / 2;
+        if (moving) model.rotation.z = Math.atan2(q[1] - p[1], q[0] - p[0]);
         model.getObjectByName('legA')!.rotation.y = swing; model.getObjectByName('legB')!.rotation.y = -swing;
       }
     }
@@ -171,7 +171,7 @@ export class StreetView {
   private drawLabels(thought: Thought | undefined, t: number, w: number, h: number) {
     const v = new THREE.Vector3();
     let n = 0;
-    if (thought) for (const { o, x, y } of this.placed(thought, t).filter(p => p.o.x > -6 && p.o.x < 42 && (Math.abs(p.y) < 5.4 || p.o.kind === 'person')).sort((p, q) => p.o.x - q.o.x).slice(0, 5)) {
+    if (thought) for (const { o, x, y } of this.placed(thought, t).filter(p => p.o.x > -6 && p.o.x < 42 && (Math.abs(p.y) < 5.4 || p.o.kind === 'person' || p.o.kind === 'cyclist')).sort((p, q) => p.o.x - q.o.x).slice(0, 5)) {
       v.set(x, y, HEIGHT[o.kind] + 0.35).project(this.eye);
       if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
       let el = this.labels[n];

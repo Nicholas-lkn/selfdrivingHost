@@ -2,14 +2,16 @@
 
 One pull request per feature, in this order.
 
-- [ ] Core loop: simulation, handoffs, recording, scoring, six deciders
-- [ ] Street view: 3D street, the car's own view, simulation in the background
-- [ ] Workspace: swapping, stats, "Explain this decision", templates, saved runs
-- [ ] Real seeing: a realistic car camera, detection and free-road networks, pixels to metres
-- [ ] More situations that test detection and identification, chosen from the scenario menu
-- [ ] Your own seeing and deciding models in Python
-- [ ] Fairer comparison: the same setups over several seeds
-- [ ] End-to-end: one model that sees and decides
+| Feature | Pull request |
+| --- | --- |
+| Core loop: simulation, handoffs, recording, scoring, six deciders | #1 |
+| Street view: 3D street, the car's own view, simulation in the background | #2 |
+| Workspace: swapping, stats, "Explain this decision", templates, saved runs | #3 |
+| Real seeing: a realistic car camera, detection and free-road networks, pixels to metres | #4 |
+| More situations that test detection and identification, and a recognition score | #5 |
+| Your own seeing and deciding models in Python | next |
+| Fairer comparison: the same setups over several seeds | |
+| End-to-end: one model that sees and decides | |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
 
@@ -19,4 +21,5 @@ Not planned: weather, night, hills, accounts, and training a model inside the si
   show how those methods behave, but no network has been trained.
 - "Lidar clusters" finds that something is there, not what it is.
 - YOLOv10 is AGPL-3.0. Check what that asks for before making the site public.
+- Seen from behind, a cyclist is usually named a person: the bicycle is too thin to spot.
 - The camera looks forward only, so cars coming from behind need lidar.

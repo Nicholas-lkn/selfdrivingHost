@@ -4,7 +4,7 @@
 import type { Box } from './pixels';
 
 export type Point = [number, number];
-export type Kind = 'car' | 'truck' | 'van' | 'person' | 'barrier' | 'unknown';
+export type Kind = 'car' | 'truck' | 'van' | 'person' | 'cyclist' | 'barrier' | 'cargo' | 'unknown';
 
 /** Handoff 1: what the sensors give a seeing model. */
 export interface Frame {
@@ -106,6 +106,8 @@ export interface Stats {
   closest: number; closestTo: string; hitSpeed: number | null;
   swerve: number; brake: number;
   time: number; distance: number; goal: number;
+  /** Counted over every look: things in plain view, how many were seen, how many of those were named right, and sightings of nothing. */
+  recognition?: { inView: number; found: number; named: number; invented: number };
   visibleAt: number | null; seenAt: number | null; respondedAt: number | null;
 }
 export type Outcome = 'finished' | 'hit' | 'stuck';

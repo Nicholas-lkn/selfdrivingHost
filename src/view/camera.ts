@@ -28,7 +28,7 @@ export class CarCamera {
   }
   see(world: World): CameraImage {
     if (world !== this.world) { this.world = world; this.actors.clear(); for (const a of world.actors) this.actors.add(lifelikeActor(a)); }
-    world.actors.forEach((a, i) => { const m = this.actors.children[i]; m.position.set(a.x, a.y, 0); if (a.kind === 'person') { m.rotation.z = Math.PI / 2; stride(m, a.vy ? world.time * 9 : 0); } });
+    world.actors.forEach((a, i) => { const m = this.actors.children[i]; m.position.set(a.x, a.y, 0); if (a.kind === 'person') { m.rotation.z = (a.vy || -a.y) > 0 ? Math.PI / 2 : -Math.PI / 2; stride(m, a.vy ? world.time * 9 : 0); } });
     const e = world.car, c = Math.cos(e.heading), s = Math.sin(e.heading), down = Math.tan((LENS.pitch * Math.PI) / 180);
     this.eye.position.set(e.x + LENS.mountForward * c, e.y + LENS.mountForward * s, LENS.mountHeight);
     this.eye.lookAt(this.eye.position.x + c, this.eye.position.y + s, LENS.mountHeight - down);
