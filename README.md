@@ -51,6 +51,7 @@ npm run build        # a static site in dist/, for any web server
 npm test             # all tests
 npm run typecheck
 npm run bench        # every decider on every scenario; add "-- lidar 5" for lidar, five seeds
+npm run pictures     # labelled pictures for training
 ```
 
 ## The networks
@@ -84,5 +85,10 @@ A seeing model is `see(frame, options)` and returns `Seen(...)`. The editor list
 you can use, and `src/python/starters` holds the examples. NumPy and OpenCV are in
 `public/python`. SciPy, scikit-learn and the rest of Pyodide's packages download from
 jsDelivr when you import them. PyTorch does not run in a browser.
+
+## Training a network
+
+`training/` makes labelled pictures with the simulator and trains a detector on them, on your own
+computer or on Google Cloud. [training/README.md](training/README.md) walks through every step.
 
 What comes next is in [docs/roadmap.md](docs/roadmap.md).

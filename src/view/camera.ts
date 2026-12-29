@@ -10,11 +10,11 @@ export const FOCAL = LENS.width / 2 / Math.tan((LENS.wide / 2) * (Math.PI / 180)
 
 export class CarCamera {
   readonly canvas = new OffscreenCanvas(LENS.width, LENS.height);
-  private renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
-  private scene = new THREE.Scene();
-  private eye = new THREE.PerspectiveCamera((2 * Math.atan(LENS.height / 2 / FOCAL) * 180) / Math.PI, LENS.width / LENS.height, 0.3, 300);
+  protected renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
+  protected scene = new THREE.Scene();
+  protected eye = new THREE.PerspectiveCamera((2 * Math.atan(LENS.height / 2 / FOCAL) * 180) / Math.PI, LENS.width / LENS.height, 0.3, 300);
   private sun = new THREE.DirectionalLight('#FFF3DC', 2.6);
-  private world: World | null = null; private actors = new THREE.Group(); private sky: THREE.Object3D;
+  private world: World | null = null; protected actors = new THREE.Group(); private sky: THREE.Object3D;
   constructor() {
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.8;
@@ -26,8 +26,17 @@ export class CarCamera {
     this.eye.up.set(0, 0, 1);
     this.sky = sky; this.scene.add(sky, this.sun, this.sun.target, lifelikeStreet(), this.actors);
   }
+  /** Drop the last street's objects, and free the graphics memory they held. */
+  private forget() {
+    this.actors.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); }
+    });
+    this.actors.clear();
+  }
   see(world: World): CameraImage {
-    if (world !== this.world) { this.world = world; this.actors.clear(); for (const a of world.actors) this.actors.add(lifelikeActor(a)); }
+    if (world !== this.world) { this.world = world; this.forget(); for (const a of world.actors) this.actors.add(lifelikeActor(a)); }
     world.actors.forEach((a, i) => { const m = this.actors.children[i]; m.position.set(a.x, a.y, 0); if (a.kind === 'person') { m.rotation.z = (a.vy || -a.y) > 0 ? Math.PI / 2 : -Math.PI / 2; stride(m, a.vy ? world.time * 9 : 0); } });
     const e = world.car, c = Math.cos(e.heading), s = Math.sin(e.heading), down = Math.tan((LENS.pitch * Math.PI) / 180);
     this.eye.position.set(e.x + LENS.mountForward * c, e.y + LENS.mountForward * s, LENS.mountHeight);

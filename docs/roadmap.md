@@ -16,8 +16,11 @@ One pull request per feature, in this order.
 | See the code behind every built-in model, and what it computes step by step | #11 |
 | End-to-end: one trained network that sees and decides | #13 |
 | New look based on road signs, and a workspace that fits one window | #9 |
+| A cloud pipeline to train a detector that knows cyclists, cargo and barriers | #12 |
+| The trained detector as another way of seeing | after its first cloud run |
 
 Not planned: weather, night, hills, accounts, and training a model inside the site.
+Training happens outside it, see [training/README.md](../training/README.md).
 
 ## Known limits
 
