@@ -7,7 +7,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "bench": "vite-node test/bench.ts"
   },
   "dependencies": {

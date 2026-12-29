@@ -26,6 +26,7 @@ Positions are in metres from the car, x forward and y to the left.
 - `camera-models.ts`, `pixels.ts`: networks on the camera picture, and turning pixels into metres
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
+- `compare.ts`: sums up drives, and tells a real gap from a lucky one
 
 - `own.ts`: turns someone's Python file into a seeing or deciding model
 

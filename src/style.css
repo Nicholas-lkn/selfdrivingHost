@@ -116,6 +116,20 @@ td .btn { font-size: 15px; }
 tbody th label { display: flex; gap: 10px; align-items: flex-start; color: var(--cream); font-weight: 600; min-width: 230px; }
 tbody th i { flex: none; width: 16px; height: 16px; margin-top: 4px; border-radius: 4px; }
 tbody th input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--lime); }
+.contenders, .verdict { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.contenders li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--lift); }
+.verdict { color: var(--cream); font-size: 17px; }
+progress { width: 160px; height: 12px; accent-color: var(--lime); }
+.finished { background: #22A7D8; } .hit { background: #FF5A4A; } .stuck { background: #FFD166; }
+.compare { min-width: 1080px; }
+.compare tbody th { width: 210px; }
+.compare td { width: 13%; }
+.ends > div { display: flex; gap: 2px; height: 14px; margin: 13px 0; }
+.ends i { flex: 0 1 0; border-radius: 4px; }
+.strip > div { position: relative; height: 32px; margin: 4px 6px; border-bottom: 1px solid var(--line); }
+.strip u { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--cream); }
+.strip button { position: absolute; width: 10px; height: 10px; padding: 0; margin: -5px; border: 1px solid var(--panel); border-radius: 50%; }
+.strip button:hover, .strip button:focus-visible { transform: scale(1.5); z-index: 1; }
 .map { display: block; min-width: 720px; width: 100%; border-radius: 12px; }
 @media (max-width: 640px) {
   header, .split, .wide { padding-left: 14px; padding-right: 14px; }
