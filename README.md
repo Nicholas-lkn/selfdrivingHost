@@ -4,8 +4,51 @@ A browser lab for learning how self-driving cars see and decide. A simulated car
 drives down a street and has to choose a path. You swap how it **sees** and how it
 **decides**, at any moment, and watch the choice change.
 
+![A drive through the Mixed street scenario. The car weighs many paths, drawn in green, and follows the white one around a car, a van, a person and a truck.](docs/images/drive.gif)
+
 It is for people who know some Python and computer vision and want to experiment.
 Everything runs in the browser. There is no server and no account.
+
+## What you can do
+
+- **Swap the parts.** Four ways of seeing, from lidar to YOLOv10 nano, and six ways of deciding,
+  from if-then rules to diffusion. A seventh, an end-to-end network trained for this site, does both.
+- **Look inside a decision.** Step through any choice, change its settings, and read the code behind it.
+- **Write your own** seeing or deciding model in Python, and drive with it next to the built-in ones.
+- **Compare fairly.** Drive several setups over the same streets, and see whether a gap could be luck.
+
+| Compare setups over many streets | Write a planner in Python |
+| --- | --- |
+| ![The Compare page](docs/images/compare.jpg) | ![The Python editor beside the street](docs/images/python.jpg) |
+
+**[Try the five walkthroughs](docs/walkthroughs.md)**, from why copying the average driver fails to
+writing your own planner.
+
+## Quick start
+
+Needs Node 22 or newer.
+
+```sh
+git clone https://github.com/Nicholas-lkn/selfdrivingHost.git
+cd selfdrivingHost
+npm install
+npm run dev          # open the address it prints
+```
+
+The camera networks need a browser with WebGPU, such as Chrome, to keep up with the drive.
+
+## Results
+
+All of these are drives in this simulator, not on real roads.
+
+| What was measured | Result | Conditions |
+| --- | --- | --- |
+| End-to-end network | 39 of 40 drives finished, 1 crash | Street numbers 4 to 8 of all eight scenarios. It never trained on those street numbers, but it did train on the same eight scenarios |
+| Space around things, and an emergency brake | 55 crashes before, 2 after | 400 drives each: five planners, eight scenarios, five streets, with perfect sight and with lidar |
+| Sample and score against Diffusion | 20 of 20 finished against 13 of 20 | Person steps out, lidar only, 20 streets |
+
+How the network was trained, and where it falls short, is in [docs/end-to-end.md](docs/end-to-end.md).
+Other limits are in [docs/roadmap.md](docs/roadmap.md#known-limits).
 
 ## How it fits together
 
@@ -30,7 +73,6 @@ Positions are in metres from the car, x forward and y to the left.
 - `sim.ts`: the loop, the recorder and the scoring
 - `explain.ts`: works out a recorded decision again, step by step
 - `compare.ts`: sums up drives, and tells a real gap from a lucky one
-
 - `own.ts`: turns someone's Python file into a seeing or deciding model
 
 `src/python` runs that Python (Pyodide) in its own worker, so a loop that never ends can be
@@ -42,11 +84,8 @@ One seed controls all chance, so the same seed and setup always drive the same w
 
 ## Commands
 
-Needs Node 22 or newer.
-
 ```sh
-npm install
-npm run dev          # open the address it prints
+npm run dev
 npm run build        # a static site in dist/, for any web server
 npm test             # all tests
 npm run typecheck
@@ -59,10 +98,7 @@ npm run bench        # every decider on every scenario; add "-- lidar 5" for lid
 | --- | --- | --- | --- |
 | `yolov10n.onnx` | cars, trucks, people | [THU-MIG/yolov10](https://github.com/THU-MIG/yolov10) | AGPL-3.0 |
 | `twinlitenet.onnx` | lanes, free road | [TwinLiteNet](https://github.com/chequanghuy/TwinLiteNet), converted to ONNX | MIT |
-| `endtoend.onnx` | paths, straight from the picture | trained for this site, see `docs/end-to-end.md` | same as this repository |
-
-AGPL-3.0 asks you to share the source of a site that uses it with the people who visit it.
-Settle that before making this public.
+| `endtoend.onnx` | paths, straight from the picture | trained for this site, see [docs/end-to-end.md](docs/end-to-end.md) | AGPL-3.0 |
 
 They run with ONNX Runtime Web, on the graphics card through WebGPU when the browser has it.
 On the processor alone a drive plays many times slower than real time. The car's camera
@@ -86,3 +122,9 @@ you can use, and `src/python/starters` holds the examples. NumPy and OpenCV are 
 jsDelivr when you import them. PyTorch does not run in a browser.
 
 What comes next is in [docs/roadmap.md](docs/roadmap.md).
+
+## Licence
+
+[AGPL-3.0](LICENSE), because the site ships YOLOv10 nano, which is under it. You may use and change
+this project, and if you put a changed version online you must share its source.
+Credits for the networks and libraries are in [docs/licences](docs/licences/README.md).

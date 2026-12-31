@@ -32,6 +32,7 @@
     "vite-node": "^6.0.0",
     "vitest": "^5.1.2"
   },
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "engines": {
